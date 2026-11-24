@@ -1,0 +1,16 @@
+# M2 诊断服务配置：只读 OAP，无本地存储。
+server:
+  port: 8080
+
+spring:
+  application:
+    name: pda-diagnosis
+
+pda:
+  diag:
+    # OAP GraphQL 地址（compose 网络内为 http://oap:12800）
+    oap-url: ${PDA_DIAG_OAP_URL:http://oap:12800}
+
+logging:
+  level:
+    com.pda.monitor.diag: INFO

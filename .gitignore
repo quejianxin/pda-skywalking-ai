@@ -1,3 +1,4 @@
 .m0/
 **/target/
 **/__pycache__/
+src/probe-extension/.api/

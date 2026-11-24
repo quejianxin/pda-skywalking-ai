@@ -81,7 +81,8 @@ public class EventValidator {
         if (spanId == null || spanId.isBlank() || TRACE_MISSING.equals(spanId)) {
             return Optional.empty();
         }
-        if (spanId.length() < 16 || spanId.length() > 32) {
+        // SkyWalking traceSegmentId 形如 "<agentName>.<seq>.<ts><seq>"，最长约 60+ 字符。
+        if (spanId.length() < 16 || spanId.length() > 128) {
             return Optional.of("spanId 长度非法");
         }
         return Optional.empty();

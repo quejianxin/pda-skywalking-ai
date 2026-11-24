@@ -13,7 +13,7 @@
 - Docker Compose v2 和 Git。
 - Node.js 24.7 或更新版本（启动脚本依赖 `crypto.argon2Sync`）。
 - Python 3.10 或更新版本（用于验收脚本）。
-- 端口 `18080`、`18081`、`18082`（配置台）、`18083`（证据接入）、`12800`（OAP）空闲。并行运行第二套时须改用其他项目名，但端口固定为上述值，不能与第一套并行。
+- 端口 `18080`、`18081`、`18082`（配置台）、`18083`（证据接入）、`18084`（诊断服务）、`12800`（OAP）空闲。并行运行第二套时须改用其他项目名，但端口固定为上述值，不能与第一套并行。
 
 ```bash
 docker version
@@ -107,6 +107,7 @@ node deploy/local.mjs
 | 模拟业务 | `http://127.0.0.1:18080/orders/audit?delayMs=1237` | 响应头 `X-Trace-Id` 为链路 ID |
 | OAP 健康检查 | `http://127.0.0.1:12800/healthcheck` | HTTP 200 表示查询服务健康 |
 | 证据接入健康检查 | `http://127.0.0.1:18083/health` | HTTP 200 表示服务就绪 |
+| 诊断服务 | `http://127.0.0.1:18084/diagnosis/traces/{traceId}/waterfall` | 代码瀑布/SQL 聚合/摘要三接口（M2） |
 
 ## 4. M0 监控功能使用
 
@@ -304,3 +305,40 @@ docker compose -p pda-m0 logs --tail=200 ingest
 - 多实例部署与共享设置文件。
 - 生产 TLS、反向代理与网络安全策略。
 - 证据接入的真实采集侧（采集 Agent 尚未接入）；本阶段验证的是接入服务本身的接收、存储与查询。
+
+## 13. 诊断服务（M2 关系图）
+
+只读 OAP 的 Trace 关系图查询服务（`src/diagnosis-service`），无本地存储、无鉴权（仅绑定本机）：
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /diagnosis/health` | 存活探针 |
+| `GET /diagnosis/traces/{traceId}/waterfall` | 代码瀑布树：节点类型（ENTRY/LOCAL/REMOTE/DATABASE/POOL_WAIT）、self time、关键路径标记、父子置信度 |
+| `GET /diagnosis/traces/{traceId}/sql?samples=5` | 按 `db.statement` 聚合 SQL 模板，含次数/总耗时/抽样 |
+| `GET /diagnosis/traces/{traceId}/summary` | 入口数、数据库 Span 数、推断挂载数 |
+
+语义要点：OAP 不可用或无该 Trace 时返回 `traceMissing=true`，不虚构数据（T08）；同段内无显式父的 Span 按时间包含关系推断挂载（`confidence=inferred`），不虚构跨段父子（T06）；连接池等待（HikariCP 等组件）与 SQL 服务端执行分类区分（T03）；self time 按子节点区间并集扣减，关键路径沿每层时长最大子节点传递（T14）。
+
+## 14. 诊断服务 M3 能力
+
+在 M2 关系图之上叠加：
+
+| 接口 | 说明 | 验收项 |
+| --- | --- | --- |
+| `GET /diagnosis/traces/{traceId}/rule-report` | 确定性规则诊断：慢 SQL（critical）、慢 RPC、CPU self time、连接池等待占比、重复 SQL；不依赖模型可用性 | T09 |
+| `GET /diagnosis/evidence/{eventId}/check` | 证据校验：拒绝非法形态（>64 位/非十六进制）与不存在的事件 ID；命中返回 eventType/payloadRef/checksum | T10 |
+| `GET /diagnosis/tools` / `POST /diagnosis/tools/invoke` | 只读工具网关：白名单工具（evidence.check/list、trace.waterfall/sql），显式必填参数，证据文本不参与工具路由 | T11 |
+
+规则诊断的模型说明：本地验证以规则引擎为准（`modelAvailable=false`，`modelNote=规则诊断（模型未参与）`）；受限模型调查（T17 冻结路由）属于 M4 生产治理范围，真实模型供应商链路未在本地验证（NOT_RUN）。
+
+## 15. 诊断服务 M4 治理能力
+
+| 接口 | 说明 | 验收项 |
+| --- | --- | --- |
+| `POST /diagnosis/gov/runs` / `GET .../runs/{runId}` | 诊断运行：创建即冻结当前路由/模型/采集策略版本；运行中切换路由不改冻结快照，新运行采用新路由 | T17 |
+| `POST /diagnosis/gov/route` | 切换路由/模型 | T17 |
+| `POST /diagnosis/gov/rollouts` / `confirm/{agentId}` / `failure/{agentId}` | 灰度发布：逐 Agent 确认；健康检查连续失败 2 次自动回滚（`ROLLED_BACK` + 回滚原因 + 逐 Agent 状态） | T12 |
+| `GET /diagnosis/gov/build-info` | 构建 SHA 映射：CI 注入 `PDA_BUILD_SHA`/`PDA_BUILD_COMMIT` 后可对齐；未注入时明确标"未注入"不虚构 | T18 |
+| `GET /diagnosis/gov/sql-sanitize/{traceId}` | SQL 脱敏样本验证：对 Trace 中 `db.statement` 的字面量（字符串/数字）替换为 `?` 占位符；绑定参数在采集 Agent 侧本就不上报 | T16 |
+
+T16 的采集侧（M1）已实现：probe-extension 的 SQL 事件只上报 `sqlTemplate`（占位符语句），不采集绑定参数；本接口提供语句文本字面量的二次脱敏验证。真实生产数据的敏感参数验证标 `NOT_RUN`。
