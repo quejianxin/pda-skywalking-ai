@@ -2,9 +2,9 @@
 documentVersion: "3.0"
 specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
-manifestHash: "7e38c65d6f1bd469d66047621828deedbb6532b3655fe6a41a6d93f9ab329b3b"
-snapshotId: "SNAPSHOT-M0-G0-1"
-snapshotRootHash: "fdb5914aa9fa877640d1ba21797feac600971f0c1539ea5149e66884e365ce7b"
+manifestHash: "c8570dbf6810e8326128843f5d5954197b5de56d86f45d739c37d1190a336c8e"
+snapshotId: "SNAPSHOT-M1-G1C-1"
+snapshotRootHash: "7283d9b04d3cd055f06b6079b610c9145a2012a8d9d24ec32303980ce042b91c"
 updatedAt: "2026-11-24"
 ---
 
@@ -14,8 +14,11 @@ updatedAt: "2026-11-24"
 
 | 制品ID | 类型 | Snapshot ID | Snapshot Root Hash | Unit/Shared ID | 文档版本 | 中文名称 | 文档哈希 | 来源分区/ID | 来源类型 | 来源 Run | Baseline准入 | Run ID | 环境 | Owner | 状态 | 权威路径/对象 | 客户交付路径 | SHA256 | 依赖 | 被依赖项 | 生成时间 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `ART-M1-CAND` | 需求候选说明 | `SNAPSHOT-M1-G1C-1` | 7283d9b04d3cd055f06b6079b610c9145a2012a8d9d24ec32303980ce042b91c | `PDA-PROBE`、`PDA-INGEST` | 0.1.0 | M1 需求候选（含三方比对） | 1f649107a1c2c59bb575d079ba7a0e63069c08709414f8ee95818494daf719a7；2e849f89a6efabd5d6726e775b254534fa8e618954d59c3968edc5286ca44104 | `unit:requirement.*`、`unit:sources` | Spec 分区 | 业务单元/证据采集Agent/spec.md；业务单元/证据接入服务/spec.md | NO | `RUN-M1-REQ-20261124` | 本地 | 总控 | DRAFT | 项目级材料/M1需求候选.md | 未交付 | a5aad4100818c83dfba4bb956896288c28636b58cd53a837c7fef0dcc3bd3e9a | `SNAPSHOT-M1-G1C-1` | `SNAPSHOT-M1-G1C-1` | 2026-11-24 |
+| `ART-M1-QA-PROBE` | 质检报告 | `SNAPSHOT-M1-G1C-1` | 7283d9b04d3cd055f06b6079b610c9145a2012a8d9d24ec32303980ce042b91c | `PDA-PROBE` | 0.1.0 | 需求确定性检查报告 | 1f649107a1c2c59bb575d079ba7a0e63069c08709414f8ee95818494daf719a7 | `unit:requirement.*` | Spec 分区 | 业务单元/证据采集Agent/spec.md | NO | `RUN-M1-QA-20261124-PROBE` | 本地 | 需求质检 | BLOCKED | 业务单元/证据采集Agent/质检/需求确定性检查-20261124.md | 未交付 | ed57dc38f07bc269083f3cf784414d0038260f8f975f8d0f444ce19e01d4fbb5 | `SNAPSHOT-M1-G1C-1` | `SNAPSHOT-M1-G1C-1` | 2026-11-24 |
+| `ART-M1-QA-INGEST` | 质检报告 | `SNAPSHOT-M1-G1C-1` | 7283d9b04d3cd055f06b6079b610c9145a2012a8d9d24ec32303980ce042b91c | `PDA-INGEST` | 0.1.0 | 需求确定性检查报告 | 2e849f89a6efabd5d6726e775b254534fa8e618954d59c3968edc5286ca44104 | `unit:requirement.*` | Spec 分区 | 业务单元/证据接入服务/spec.md | NO | `RUN-M1-QA-20261124-INGEST` | 本地 | 需求质检 | BLOCKED | 业务单元/证据接入服务/质检/需求确定性检查-20261124.md | 未交付 | 9c9611a4fb55a41a5283773e69825836b7619bd870963eb3c6c29b9f020fc95d | `SNAPSHOT-M1-G1C-1` | `SNAPSHOT-M1-G1C-1` | 2026-11-24 |
 
-G0 只冻结现状规格，没有派生制品、代码变更或新增 Evidence 文件；历史验收证据见 `执行证据/`，不属于本快照派生制品。
+M0 只冻结现状规格，没有派生制品、代码变更或新增 Evidence 文件；历史验收证据见 `执行证据/`，不属于 `SNAPSHOT-M0-G0-1` 派生制品。M1 三行均为需求阶段评审输入，`Baseline准入` 为 `NO`，不构成 G1 通过。
 
 ## 状态说明
 

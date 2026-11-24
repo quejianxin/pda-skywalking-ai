@@ -55,9 +55,11 @@ currentSnapshotId: "SNAPSHOT-M0-G0-1"
 | Snapshot ID | 父Snapshot | SpecSet版本 | Snapshot路径 | Root SHA256 | Source Revision | 变更范围 | 回滚目标 | 状态 | 创建时间 | 确认人 |
 |---|---|---|---|---|---|---|---|---|---|---|
 | SNAPSHOT-M0-G0-1 | N/A | 0.1.0 | 冻结版本/M0-G0-1/snapshot.md | fdb5914aa9fa877640d1ba21797feac600971f0c1539ea5149e66884e365ce7b | da888de8e0654eadc763e7c82446240d5953ef61 | 首次冻结：本地 M0 现状；纳入 CTX-PROJECT v0.1.0 与 API-PDA-MONITOR v0.1.0；真实苍穹及 M1–M4 未纳入 | N/A | CURRENT | 2026-11-24T06:10:45Z | 项目方（2026-11-24 回复：确认 M0 基线） |
+| SNAPSHOT-M1-G1C-1 | SNAPSHOT-M0-G0-1 | 0.1.0 | 冻结版本/M1-G1C-1/snapshot.md | 7283d9b04d3cd055f06b6079b610c9145a2012a8d9d24ec32303980ce042b91c | 50a06d00118ada079145b9bdaf55495378d6c912 | M1 需求候选评审输入：纳入 PDA-PROBE v0.1.0 与 PDA-INGEST v0.1.0；不含设计与实现 | SNAPSHOT-M0-G0-1 | DRAFT | 2026-11-24T06:46:26Z | 未确认 |
 
 ## 7. 变更历史
 <!-- specset:changeHistory -->
 | CHG ID | Run ID | 版本级别 | 版本 | Snapshot ID | 时间 | 影响Unit/Shared | 原因 | 用户确认 |
 |---|---|---|---|---|---|---|---|---|
 | `CHG-PDA-M0-G0` | `RUN-M0-G0-20261124` | INITIAL | 0.1.0 | `SNAPSHOT-M0-G0-1` | 2026-11-24 | `CTX-PROJECT`、`API-PDA-MONITOR` | 首次冻结本地 M0 现状与单元边界 | `EVD-M0-G0-CONFIRM` |
+| `CHG-M1-G1C` | `RUN-M1-REQ-20261124` | MINOR | 0.1.0 | `SNAPSHOT-M1-G1C-1` | 2026-11-24 | `PDA-PROBE`、`PDA-INGEST` | 登记 M1 需求候选并按独立质检修正后封存评审输入 | 未确认 |
