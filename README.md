@@ -1,6 +1,8 @@
 # 金蝶云苍穹 7.0 性能诊断平台 · M0 本地监控
 
-本工程用 Docker 运行 SkyWalking 原生监控底座，验证 JDK 17 模拟业务的跨服务链路、JDBC 耗时及慢请求线程采样。不包含苍穹应用，不接入服务器或真实数据库。
+本工程用 Docker 运行 SkyWalking 原生监控底座，验证 JDK 17 模拟业务的跨服务链路、JDBC 耗时及慢请求线程采样，并包含 M1 证据接入服务（`src/ingest-service`，端口 18083）。不包含苍穹应用，不接入服务器或真实数据库。
+
+完整的克隆、启动、验证、升级、备份与排障流程见[本地部署与运维手册](docs/m0-runbook.md)。
 
 ## 组件与数据流
 
@@ -53,7 +55,11 @@ node deploy/console.mjs
 python3 tests/m0_smoke.py
 ```
 
-验证非法输入、同一 Trace 的 `CROSS_PROCESS` 引用及本段 JDBC 父子关系，检查 SQL 以占位符保存且没有绑定参数标签。脚本打印 Trace ID 和 JDBC 耗时。
+```bash
+python3 tests/m1_ingest_smoke.py
+```
+
+M0 冒烟验证非法输入、同一 Trace 的 `CROSS_PROCESS` 引用及本段 JDBC 父子关系，检查 SQL 以占位符保存且没有绑定参数标签。脚本打印 Trace ID 和 JDBC 耗时。证据接入冒烟使用 `.m0/ingest.env` 中的令牌验证健康检查、鉴权、对象上传校验、批次幂等、查询、审计与统计。
 
 ```bash
 python3 tests/m0_profile.py
