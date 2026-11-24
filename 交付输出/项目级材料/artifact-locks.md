@@ -1,10 +1,10 @@
 ---
-documentVersion: "3.0"
+documentVersion: "3.1"
 specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
-manifestHash: "144c0b38e1ee487a1fc3112e2b6b147b4766070c80f571b733d7d3961d52e89f"
-snapshotId: "SNAPSHOT-M1-G1C-4"
-snapshotRootHash: "442b3a3fb41ade20a589ee3ea12634c67b2900e494b1e1f0e5f9787e9033f868"
+manifestHash: "22181aa531a678e83492bf155486f3e1a95d32dfb3757f300dd82e6043f6b364"
+snapshotId: "SNAPSHOT-M1-G1C-5"
+snapshotRootHash: "d8e4fe8986e28069e14c708e1e3c30bc66fcd24432c5c17c746fb37c66bd16ce"
 updatedAt: "2026-11-24"
 ---
 
@@ -19,3 +19,4 @@ updatedAt: "2026-11-24"
 | `LOCK-M1-G1C-2-SNAPSHOT` | `SNAPSHOT-M1-G1C-2` | Snapshot 提交（Manifest、Snapshot、State、Registry、Locks） | N/A：无派生计划 | 1 | 总控（单任务顺序执行） | 工程根 | 0.2.0 | 7283d9b04d3cd055f06b6079b610c9145a2012a8d9d24ec32303980ce042b91c | `SNAPSHOT-M1-G1C-1` | 总控 | `RUN-M1-CONFIRM-20261124` | 2026-11-24T07:47:26Z | 2026-11-24T07:47:26Z | 2026-11-24T08:47:26Z | 2026-11-24T07:48:40Z | RELEASED |
 | `LOCK-M1-G1C-3-SNAPSHOT` | `SNAPSHOT-M1-G1C-3` | Snapshot 提交（Manifest、Snapshot、State、Registry、Locks） | N/A：无派生计划 | 1 | 总控（单任务顺序执行） | 工程根 | 0.2.1 | 04335bfa3a5c6d167bcd0823e0fb15e133017f59cbe9eb1314b8b19e6a2fb63d | `SNAPSHOT-M1-G1C-2` | 总控 | `RUN-M1-QA2-REWORK-20261124` | 2026-11-24T08:30:00Z | 2026-11-24T08:30:00Z | 2026-11-24T09:30:00Z | 2026-11-24T08:36:00Z | RELEASED |
 | `LOCK-M1-G1C-4-SNAPSHOT` | `SNAPSHOT-M1-G1C-4` | Snapshot 提交（Manifest、Snapshot、State、Registry、Locks） | N/A：无派生计划 | 1 | 总控（单任务顺序执行） | 工程根 | 0.2.2 | 1c5852ee0dc4a338e6eaacfa64e970b59b018cec099a2e2388b2e7e23efb251f | `SNAPSHOT-M1-G1C-3` | 总控 | `RUN-M1-QA3-REWORK-20261124` | 2026-11-24T08:52:00Z | 2026-11-24T08:52:00Z | 2026-11-24T09:52:00Z | 2026-11-24T08:55:00Z | RELEASED |
+| `LOCK-M1-G1C-5-SNAPSHOT` | `SNAPSHOT-M1-G1C-5` | Snapshot 提交（Manifest、Snapshot、State、Registry、Locks） | N/A：无派生计划 | 1 | 总控（单任务顺序执行） | 工程根 | 0.2.3 | 4f1ebdfcba9c120dd42497a5e1a88bdba60f208fdc0c8f9501dc043b12e8882e | `SNAPSHOT-M1-G1C-4` | 总控 | `RUN-M1-QA4-REWORK-20261124` | 2026-11-24T09:40:00Z | 2026-11-24T09:40:00Z | 2026-11-24T10:40:00Z | 2026-11-24T09:42:00Z | RELEASED |
