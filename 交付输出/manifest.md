@@ -17,7 +17,7 @@ currentSnapshotId: "SNAPSHOT-M0-G0-1"
 <!-- specset:scope -->
 | 项目编码 | 应用编码 | 产品及版本 | 目标仓库 | Context路径 | 交付范围 | 非范围 |
 |---|---|---|---|---|---|---|
-| PDA-COSMIC7 | PDA-MONITOR | 目标：金蝶云苍穹 7.0，需求版本 A-1.0；目标补丁/构建未提供。当前仅本地 M0。 | [GitHub 私库](https://github.com/quejianxin/pda-skywalking-ai) | 项目公共信息/project.md | 已冻结：本地原生监控 API-PDA-MONITOR v0.1.0。已登记待评审：M1–M4，见[交付实施方案](项目级材料/交付实施方案.md)。 | 真实苍穹部署与取证、PDA 证据通道、执行图、规则/AI 诊断、配置与审计台；M1–M4 未开发。 |
+| PDA-COSMIC7 | PDA-MONITOR | 目标：金蝶云苍穹 7.0，需求版本 A-1.0；目标补丁/构建未提供。当前仅本地 M0。 | [GitHub 私库](https://github.com/quejianxin/pda-skywalking-ai) | 项目公共信息/project.md | 已冻结：本地原生监控 API-PDA-MONITOR v0.1.1。已登记待评审：M1–M4，见[交付实施方案](项目级材料/交付实施方案.md)。 | 真实苍穹部署与取证、PDA 证据通道、执行图、规则/AI 诊断、配置与审计台；M1–M4 未开发。 |
 
 ## 2. Unit Spec 目录
 
@@ -25,9 +25,9 @@ currentSnapshotId: "SNAPSHOT-M0-G0-1"
 <!-- specset:units -->
 | Unit ID | 类型 | 业务域 | 标题 | Spec路径 | 版本 | SHA256 | 状态 | Owner | 验收Owner | 回滚组 | Baseline状态 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| API-PDA-MONITOR | API | 本地监控 | 本地原生监控底座 | 业务单元/本地原生监控底座/spec.md | 0.1.0 | 6b87637f6a93f3c53bcd0ce7a3c8cafba9eedce35350f313b261139b6065c648 | CURRENT | 监控工程维护方 | 项目方 | M0-LOCAL | BASELINE_ACCEPTED |
-| PDA-PROBE | API | 监控采集 | 证据采集 Agent 侧 | 业务单元/证据采集Agent/spec.md | 0.2.1 | 4e34a495aa6a0052262677a36b16842c2f8ff1da13af25733783d83b2a7f160f | DRAFT | 监控工程维护方 | 项目方 | M1-PROBE | N/A |
-| PDA-INGEST | API | 证据接入 | 证据接入服务 | 业务单元/证据接入服务/spec.md | 0.2.1 | 119e44b165f53f9269ffd0dc25880309982ccdef88d88a82e908c9a796809d2b | DRAFT | 监控工程维护方 | 项目方 | M1-INGEST | N/A |
+| API-PDA-MONITOR | API | 本地监控 | 本地原生监控底座 | 业务单元/本地原生监控底座/spec.md | 0.1.1 | cda1e7532b5f392be6cf32bf95d877a7fd561f4aa0a1d2a783139e4ba4d63fce | CURRENT | 监控工程维护方 | 项目方 | M0-LOCAL | BASELINE_ACCEPTED |
+| PDA-PROBE | API | 监控采集 | 证据采集 Agent 侧 | 业务单元/证据采集Agent/spec.md | 0.2.2 | a22e0259bf5b5147c9d12ff307f15761ba2c2e73bfaa33313770fb5e617b5f73 | DRAFT | 监控工程维护方 | 项目方 | M1-PROBE | N/A |
+| PDA-INGEST | API | 证据接入 | 证据接入服务 | 业务单元/证据接入服务/spec.md | 0.2.2 | 8421e5f9b7dad493797279555dc9920b0750e815737b0d8d4f108837b83dbadd | DRAFT | 监控工程维护方 | 项目方 | M1-INGEST | N/A |
 
 > 类型只使用 `BILL`、`MASTER`、`REPORT`、`FLOW`、`JOB`、`EVENT`、`API`、`UI`、`SHARED`。状态只使用 `DRAFT`、`REVIEWING`、`CURRENT`、`ACCEPTED`、`SUPERSEDED`、`CANCELLED`。Spec路径必须为 `业务单元/<中文业务名>/spec.md`（Shared 为 `公共能力/<中文能力名>/spec.md`），一个 Unit 只能绑定一个唯一中文目录；不从标题或 Unit ID 推导目录。
 
@@ -57,7 +57,8 @@ currentSnapshotId: "SNAPSHOT-M0-G0-1"
 | SNAPSHOT-M0-G0-1 | N/A | 0.1.0 | 冻结版本/M0-G0-1/snapshot.md | fdb5914aa9fa877640d1ba21797feac600971f0c1539ea5149e66884e365ce7b | da888de8e0654eadc763e7c82446240d5953ef61 | 首次冻结：本地 M0 现状；纳入 CTX-PROJECT v0.1.0 与 API-PDA-MONITOR v0.1.0；真实苍穹及 M1–M4 未纳入 | N/A | CURRENT | 2026-11-24T06:10:45Z | 项目方（2026-11-24 回复：确认 M0 基线） |
 | SNAPSHOT-M1-G1C-1 | SNAPSHOT-M0-G0-1 | 0.1.0 | 冻结版本/M1-G1C-1/snapshot.md | 7283d9b04d3cd055f06b6079b610c9145a2012a8d9d24ec32303980ce042b91c | 50a06d00118ada079145b9bdaf55495378d6c912 | M1 需求候选评审输入：纳入 PDA-PROBE v0.1.0 与 PDA-INGEST v0.1.0；不含设计与实现 | SNAPSHOT-M0-G0-1 | SUPERSEDED | 2026-11-24T06:46:26Z | 未确认 |
 | SNAPSHOT-M1-G1C-2 | SNAPSHOT-M1-G1C-1 | 0.1.0 | 冻结版本/M1-G1C-2/snapshot.md | 04335bfa3a5c6d167bcd0823e0fb15e133017f59cbe9eb1314b8b19e6a2fb63d | 370ddbec50c7675b18ca84d70f2ecd6a25b0ffd6 | M1 需求候选评审输入（替代 G1C-1）：按项目方 18 项确认清单回填后的 PDA-PROBE v0.2.0 与 PDA-INGEST v0.2.0；不含设计与实现 | SNAPSHOT-M0-G0-1 | SUPERSEDED | 2026-11-24T07:44:33Z | 项目方已答复确认清单（2026-11-24）；已被 G1C-3 替代 |
-| SNAPSHOT-M1-G1C-3 | SNAPSHOT-M1-G1C-2 | 0.1.0 | 冻结版本/M1-G1C-3/snapshot.md | 1c5852ee0dc4a338e6eaacfa64e970b59b018cec099a2e2388b2e7e23efb251f | f65af3fd2c3cf14428d255520de90d10e7a5b0cb | M1 需求候选评审输入（替代 G1C-2）：按首轮独立需求质检 findings 加固后的 PDA-PROBE v0.2.1 与 PDA-INGEST v0.2.1；不含设计与实现 | SNAPSHOT-M1-G1C-2 | DRAFT | 2026-11-24T08:33:04Z | 项目方确认 G1 就绪意向（2026-11-24）；结论待第二轮质检 |
+| SNAPSHOT-M1-G1C-3 | SNAPSHOT-M1-G1C-2 | 0.1.0 | 冻结版本/M1-G1C-3/snapshot.md | 1c5852ee0dc4a338e6eaacfa64e970b59b018cec099a2e2388b2e7e23efb251f | f65af3fd2c3cf14428d255520de90d10e7a5b0cb | M1 需求候选评审输入（替代 G1C-2）：按首轮独立需求质检 findings 加固后的 PDA-PROBE v0.2.1 与 PDA-INGEST v0.2.1；不含设计与实现 | SNAPSHOT-M1-G1C-2 | SUPERSEDED | 2026-11-24T08:33:04Z | 已被 G1C-4 替代（第二轮质检 84/76 分均 BLOCKED） |
+| SNAPSHOT-M1-G1C-4 | SNAPSHOT-M1-G1C-3 | 0.1.0 | 冻结版本/M1-G1C-4/snapshot.md | 442b3a3fb41ade20a589ee3ea12634c67b2900e494b1e1f0e5f9787e9033f868 | 1ee9c9adc70642c38c9d552cf64a5c688ffa13ac | M1 需求候选评审输入（替代 G1C-3）：按第二轮独立需求质检 findings 加固后的 PDA-PROBE v0.2.2 与 PDA-INGEST v0.2.2，含 CTX-PROJECT v0.1.1 与 API-PDA-MONITOR v0.1.1；不含设计与实现 | SNAPSHOT-M1-G1C-3 | DRAFT | 2026-11-24T08:52:00Z | 项目方确认 G1 就绪意向并就鉴权、范围、租户作出书面裁决（2026-11-24）；结论待第三轮质检 |
 
 ## 7. 变更历史
 <!-- specset:changeHistory -->
@@ -67,3 +68,5 @@ currentSnapshotId: "SNAPSHOT-M0-G0-1"
 | `CHG-M1-G1C` | `RUN-M1-REQ-20261124` | MINOR | 0.1.0 | `SNAPSHOT-M1-G1C-1` | 2026-11-24 | `PDA-PROBE`、`PDA-INGEST` | 登记 M1 需求候选并按独立质检修正后封存评审输入 | 已由 `CHG-M1-G1C-2` 替代 |
 | `CHG-M1-G1C-2` | `RUN-M1-CONFIRM-20261124` | MINOR | 0.2.0 | `SNAPSHOT-M1-G1C-2` | 2026-11-24 | `PDA-PROBE`、`PDA-INGEST` | 按项目方 18 项确认清单答复回填确认字段，限定 JFR 采集范围，重新封存 G1 评审候选 | 项目方（2026-11-24 答复确认清单） |
 | `CHG-M1-G1C-3` | `RUN-M1-QA2-REWORK-20261124` | PATCH | 0.2.1 | `SNAPSHOT-M1-G1C-3` | 2026-11-24 | `PDA-PROBE`、`PDA-INGEST` | 按首轮独立需求质检 findings 加固两份需求候选并重新封存 G1 评审输入 | 项目方确认 G1 就绪意向（2026-11-24）；待第二轮质检 |
+| `CHG-PDA-M0-ADMIN` | `RUN-M1-ADMIN-DEFAULT-20261124` | PATCH | 0.1.1 | `SNAPSHOT-M1-G1C-4` | 2026-11-24 | `CTX-PROJECT`、`API-PDA-MONITOR` | 本地 Horizon 默认管理员改为 admin，删除私有口令文件 | 使用方指令（2026-11-24） |
+| `CHG-M1-G1C-4` | `RUN-M1-QA3-REWORK-20261124` | PATCH | 0.2.2 | `SNAPSHOT-M1-G1C-4` | 2026-11-24 | `PDA-PROBE`、`PDA-INGEST` | 按第二轮独立需求质检 findings 加固两份需求候选并重新封存 G1 评审输入 | 项目方书面裁决 `CONFIRM-M1-19～21` 与风险接受 `EVD-M1-G1-RISK-ACCEPT` |

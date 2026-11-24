@@ -2,9 +2,9 @@
 documentVersion: "3.0"
 specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
-manifestHash: "6250efc0a4a5a6dce6f3b1e0686508bc6a3c5028381e4bb3af9a95b6f2ad8ecd"
-snapshotId: "SNAPSHOT-M1-G1C-3"
-snapshotRootHash: "1c5852ee0dc4a338e6eaacfa64e970b59b018cec099a2e2388b2e7e23efb251f"
+manifestHash: "fd69e59a67ff90c38a8f9784453e0002fbe11f001ec1332f493016c3ca0fa869"
+snapshotId: "SNAPSHOT-M1-G1C-4"
+snapshotRootHash: "442b3a3fb41ade20a589ee3ea12634c67b2900e494b1e1f0e5f9787e9033f868"
 updatedAt: "2026-11-24"
 ---
 
@@ -18,3 +18,4 @@ updatedAt: "2026-11-24"
 | `LOCK-M1-G1C-SNAPSHOT` | `SNAPSHOT-M1-G1C-1` | Snapshot 提交（Manifest、Snapshot、State、Registry、Locks） | N/A：无派生计划 | 1 | 总控（单任务顺序执行） | 工程根 | 0.1.0 | 7e38c65d6f1bd469d66047621828deedbb6532b3655fe6a41a6d93f9ab329b3b | `SNAPSHOT-M0-G0-1` | 总控 | `RUN-M1-REQ-20261124` | 2026-11-24T06:46:26Z | 2026-11-24T06:46:26Z | 2026-11-24T07:46:26Z | 2026-11-24T06:46:26Z | RELEASED |
 | `LOCK-M1-G1C-2-SNAPSHOT` | `SNAPSHOT-M1-G1C-2` | Snapshot 提交（Manifest、Snapshot、State、Registry、Locks） | N/A：无派生计划 | 1 | 总控（单任务顺序执行） | 工程根 | 0.2.0 | 7283d9b04d3cd055f06b6079b610c9145a2012a8d9d24ec32303980ce042b91c | `SNAPSHOT-M1-G1C-1` | 总控 | `RUN-M1-CONFIRM-20261124` | 2026-11-24T07:47:26Z | 2026-11-24T07:47:26Z | 2026-11-24T08:47:26Z | 2026-11-24T07:48:40Z | RELEASED |
 | `LOCK-M1-G1C-3-SNAPSHOT` | `SNAPSHOT-M1-G1C-3` | Snapshot 提交（Manifest、Snapshot、State、Registry、Locks） | N/A：无派生计划 | 1 | 总控（单任务顺序执行） | 工程根 | 0.2.1 | 04335bfa3a5c6d167bcd0823e0fb15e133017f59cbe9eb1314b8b19e6a2fb63d | `SNAPSHOT-M1-G1C-2` | 总控 | `RUN-M1-QA2-REWORK-20261124` | 2026-11-24T08:30:00Z | 2026-11-24T08:30:00Z | 2026-11-24T09:30:00Z | 2026-11-24T08:36:00Z | RELEASED |
+| `LOCK-M1-G1C-4-SNAPSHOT` | `SNAPSHOT-M1-G1C-4` | Snapshot 提交（Manifest、Snapshot、State、Registry、Locks） | N/A：无派生计划 | 1 | 总控（单任务顺序执行） | 工程根 | 0.2.2 | 1c5852ee0dc4a338e6eaacfa64e970b59b018cec099a2e2388b2e7e23efb251f | `SNAPSHOT-M1-G1C-3` | 总控 | `RUN-M1-QA3-REWORK-20261124` | 2026-11-24T08:52:00Z | 2026-11-24T08:52:00Z | 2026-11-24T09:52:00Z | 2026-11-24T08:55:00Z | RELEASED |
