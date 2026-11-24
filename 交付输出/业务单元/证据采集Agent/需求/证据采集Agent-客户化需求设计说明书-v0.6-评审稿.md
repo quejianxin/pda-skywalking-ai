@@ -1,40 +1,40 @@
 ---
-documentVersion: "2.4"
+documentVersion: "2.5"
 artifactId: "ART-M1-REQ-PROBE"
 documentRole: "需求"
 specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
-snapshotId: "SNAPSHOT-M1-G1C-5"
-snapshotRootHash: "d8e4fe8986e28069e14c708e1e3c30bc66fcd24432c5c17c746fb37c66bd16ce"
+snapshotId: "SNAPSHOT-M1-G1C-6"
+snapshotRootHash: "09e0515d4ad307ab5f92e855317eb2977093758fdb5a7e9694ec8a3eabf5d8ef"
 snapshotStatus: "DRAFT"
-snapshotSealedAt: "2026-11-24T09:40:00Z"
+snapshotSealedAt: "2026-11-24T11:00:00Z"
 unitIds: "PDA-PROBE"
 sharedIds: ""
-sourceUnitVersions: "PDA-PROBE@0.2.3"
-sourceUnitHashes: "4f1ebdfcba9c120dd42497a5e1a88bdba60f208fdc0c8f9501dc043b12e8882e"
+sourceUnitVersions: "PDA-PROBE@0.2.4"
+sourceUnitHashes: "eb465193fefe35e3b519190ecfa4dc3f4aef153bffa249ff799959ca258d2c8e"
 sourceMarkers: "unit:sources,unit:baseline.behaviors,unit:requirement.profile,unit:requirement.objectives,unit:requirement.summary,unit:requirement.rules,unit:requirement.processes,unit:requirement.flowchart,unit:requirement.sequence-diagram,unit:requirement.state-operations,unit:requirement.data,unit:requirement.coding,unit:requirement.field-rules,unit:requirement.field-linkages,unit:requirement.nfr,unit:scenario.bdd,unit:verification.conditions,unit:contract.catalog,unit:contract.operations,unit:contract.fields,unit:contract.errors,unit:domain.metadata"
 reviewStatus: "REVIEWING"
 confirmedBy: ""
 confirmedAt: ""
-generatedAt: "2026-11-24T09:30:00Z"
+generatedAt: "2026-11-24T11:00:00Z"
 ---
 
 # 客户化需求设计说明书 · 证据采集 Agent 侧
 
 > 本文档用于确认客户目标、标品与本地实现差异、业务规则和验收口径。
 >
-> 状态为 `REVIEWING` 评审稿：来源候选 `SNAPSHOT-M1-G1C-5`（`DRAFT`，仅用于 G1 评审，不构成通过）。G1 经三轮独立需求质检未通过——第三轮 `RUN-M1-QA3-PROBE-20261124-R3` 结论 `BLOCKED` 83 分（BLOCKER 1、MAJOR 1）；本文按项目方 2026-11-24 答复（`CONFIRM-M1-22` 确认 `BDD-PROBE-16..21`，`CONFIRM-M1-23` 证据包超 200 MB 取丢弃并计数）修订为 v0.5，规格同步升级为 `PDA-PROBE@0.2.3`，G1 结论待新一轮独立需求质检。项目方已于 2026-11-24 答复 18 项确认清单。目标环境以 JDK 17 为主、少量 JDK 8，JFR 采集范围限定 JDK 11 及以上；本轮 G1 范围仅覆盖本地 Docker 合成（`CONFIRM-M1-04` 与《M1业务确认回复记录》§4），范围风险按 `EVD-M1-G1-RISK-ACCEPT` 接受；真实苍穹版本/补丁、部署形态、JVM 启动参数与本地写入目录均为 `TO_CONFIRM`，进入 G2 前由项目方确认，凡涉及目标环境的结论均不作为已核实现场行为。接入侧鉴权已由项目方书面确认（2026-11-24）为 G2 设计输入。
+> 状态为 `REVIEWING` 评审稿：来源候选 `SNAPSHOT-M1-G1C-6`（`DRAFT`，仅用于 G1 评审，不构成通过）。G1 经四轮独立需求质检未通过——第四轮 `RUN-M1-QA4-PROBE-20261124-R4` 结论 `REWORK` 87 分（BLOCKER 0、MAJOR 1，`R4-01` 为 `ERR-PROBE-06` 处置口径冲突）；本文按项目方 2026-11-24 裁决（`CONFIRM-M1-24`：校验和不符取丢弃并计数，不重试、不自动重建）修订为 v0.6，规格同步升级为 `PDA-PROBE@0.2.4`，G1 结论待第五轮独立需求质检。项目方已于 2026-11-24 答复 18 项确认清单。目标环境以 JDK 17 为主、少量 JDK 8，JFR 采集范围限定 JDK 11 及以上；本轮 G1 范围仅覆盖本地 Docker 合成（`CONFIRM-M1-04` 与《M1业务确认回复记录》§4），范围风险按 `EVD-M1-G1-RISK-ACCEPT` 接受；真实苍穹版本/补丁、部署形态、JVM 启动参数与本地写入目录均为 `TO_CONFIRM`，进入 G2 前由项目方确认，凡涉及目标环境的结论均不作为已核实现场行为。接入侧鉴权已由项目方书面确认（2026-11-24）为 G2 设计输入。
 
-<!-- GENERATED:START source=SPECSET-PDA-COSMIC7@0.1.0 snapshot=SNAPSHOT-M1-G1C-5 units=PDA-PROBE section=requirement -->
+<!-- GENERATED:START source=SPECSET-PDA-COSMIC7@0.1.0 snapshot=SNAPSHOT-M1-G1C-6 units=PDA-PROBE section=requirement -->
 ## 1. 文档目的与评审范围
 
 本文档把 M1 采集侧（`PDA-PROBE`）的客户目标、业务规则、数据与接口边界、验收判据集中说明，供项目方确认需求时逐项核对。本文档只覆盖采集侧，接入侧（`PDA-INGEST`）另有一份说明书；两者通过证据批次上报与证据包上传两个接口成对衔接。
 
 | 纳入业务单元 | 公共规则 | 跨单元流程 | 排除范围 | 来源文档 |
 |---|---|---|---|---|
-| `PDA-PROBE` v0.2.3（SHA256 `4f1ebdfcba9c120dd42497a5e1a88bdba60f208fdc0c8f9501dc043b12e8882e`） | 无 Shared；仅本 Unit 的需求与接口约定进入正文 | 证据批次上报 `CTR-PROBE-01` 对 `CTR-INGEST-01`；证据包上传 `CTR-PROBE-02` 对 `CTR-INGEST-03` | `PDA-INGEST` 内部处理、执行关系图（M2）、规则与 AI 诊断（M3）、权限审计台（M4）、OAP 与 BanyanDB 改造 | `PDA-PROBE` 需求规格（v0.2.3） |
+| `PDA-PROBE` v0.2.4（SHA256 `eb465193fefe35e3b519190ecfa4dc3f4aef153bffa249ff799959ca258d2c8e`） | 无 Shared；仅本 Unit 的需求与接口约定进入正文 | 证据批次上报 `CTR-PROBE-01` 对 `CTR-INGEST-01`；证据包上传 `CTR-PROBE-02` 对 `CTR-INGEST-03` | `PDA-INGEST` 内部处理、执行关系图（M2）、规则与 AI 诊断（M3）、权限审计台（M4）、OAP 与 BanyanDB 改造 | `PDA-PROBE` 需求规格（v0.2.4） |
 
-本说明书不构成 G1 通过；项目方已于 2026-11-24 答复确认清单。采集侧 21 个验收场景的客户确认由 `CONFIRM-M1-07`（`BDD-PROBE-01..15`）与 `CONFIRM-M1-22`（`BDD-PROBE-16..21`）合并承接。目标环境事实仍待确认，G1 范围风险按 `EVD-M1-G1-RISK-ACCEPT` 接受（批准人项目方、日期 2026-11-24、责任人监控工程维护方、期限 G2 设计评审前、失效条件为目标环境事实变化或进入 G2 设计）。接入侧鉴权已由项目方书面确认（2026-11-24）为 G2 设计输入，`Q-PROBE-04` 在 G2 设计评审前关闭；G1 验收范围不含鉴权方式与凭据来源。
+本说明书不构成 G1 通过；项目方已于 2026-11-24 答复确认清单。采集侧 23 个验收场景的客户确认由 `CONFIRM-M1-07`（`BDD-PROBE-01..15`）、`CONFIRM-M1-22`（`BDD-PROBE-16..21`）与 `CONFIRM-M1-23`/`CONFIRM-M1-24`（`BDD-PROBE-22`、`BDD-PROBE-23`）合并承接。目标环境事实仍待确认，G1 范围风险按 `EVD-M1-G1-RISK-ACCEPT` 接受（批准人项目方、日期 2026-11-24、责任人监控工程维护方、期限 G2 设计评审前、失效条件为目标环境事实变化或进入 G2 设计）。接入侧鉴权已由项目方书面确认（2026-11-24）为 G2 设计输入，`Q-PROBE-04` 在 G2 设计评审前关闭；G1 验收范围不含鉴权方式与凭据来源。
 
 ## 2. 业务背景、目标、范围与非范围
 
@@ -183,7 +183,7 @@ sequenceDiagram
 |---|---|---|---|---|---|---|---|
 | REQ-PROBE-01 | STORY-PROBE-01 | 慢请求进行中可查到活跃节点 | ROLE-OPS | RULE-PROBE-01 | BDD-PROBE-01 | 待设计 | N/A |
 | REQ-PROBE-02 | STORY-PROBE-02 | 请求未结束即本地触发 | ROLE-OPS | RULE-PROBE-02、RULE-PROBE-13 | BDD-PROBE-02 | 待设计 | N/A |
-| REQ-PROBE-03 | STORY-PROBE-03 | 导出卡顿前后窗口证据包 | ROLE-OPS | RULE-PROBE-03、RULE-PROBE-04、RULE-PROBE-05、RULE-PROBE-14 | BDD-PROBE-03、BDD-PROBE-04、BDD-PROBE-14、BDD-PROBE-15 | 待设计 | CTR-PROBE-02 |
+| REQ-PROBE-03 | STORY-PROBE-03 | 导出卡顿前后窗口证据包 | ROLE-OPS | RULE-PROBE-03、RULE-PROBE-04、RULE-PROBE-05、RULE-PROBE-14 | BDD-PROBE-03、BDD-PROBE-04、BDD-PROBE-14、BDD-PROBE-15、BDD-PROBE-22、BDD-PROBE-23 | 待设计 | CTR-PROBE-02 |
 | REQ-PROBE-04 | STORY-PROBE-04 | 洪峰丢弃可见且不阻塞业务 | ROLE-OPS | RULE-PROBE-06 | BDD-PROBE-05 | 待设计 | N/A |
 | REQ-PROBE-05 | STORY-PROBE-05 | 断链保留与恢复后补传 | ROLE-OPS | RULE-PROBE-07 | BDD-PROBE-06 | 待设计 | CTR-PROBE-01 |
 | REQ-PROBE-06 | STORY-PROBE-06 | 证据与标准链路对齐 | ROLE-OPS | RULE-PROBE-08 | BDD-PROBE-07、BDD-PROBE-08、BDD-PROBE-13 | 待设计 | N/A |
@@ -242,7 +242,7 @@ sequenceDiagram
 
 **接口与约束**：对象上传走 `CTR-PROBE-02`（`PUT /evidence/objects/{objectKey}`），连接超时 5 秒、读取超时 60 秒，可重试错误最多 3 次，单对象上限 200 MB。
 
-**验收口径**：录制已启动且磁盘可写时触发一次并等待 60 秒，同一证据包应覆盖触发前不少于 10 分钟、触发后不少于 60 秒并标注缺口（`TCOND-PROBE-03`）；第 4 个 pin 应被拒绝并计数（`TCOND-PROBE-04`）；同一实例内同时导出数不超过 1（`TCOND-PROBE-13`）；对象上传成功后才上报引用（`TCOND-PROBE-14`）；本地磁盘不可写时业务请求正常完成且事件标注 `JFR_UNAVAILABLE`（`TCOND-PROBE-17`）。
+**验收口径**：录制已启动且磁盘可写时触发一次并等待 60 秒，同一证据包应覆盖触发前不少于 10 分钟、触发后不少于 60 秒并标注缺口（`TCOND-PROBE-03`）；第 4 个 pin 应被拒绝并计数（`TCOND-PROBE-04`）；同一实例内同时导出数不超过 1（`TCOND-PROBE-13`）；对象上传成功后才上报引用（`TCOND-PROBE-14`）；校验和不符（400）时丢弃该证据包并计入丢失计数与缺口、不重试（`TCOND-PROBE-20`）；单个证据包超过 200 MB（413）时同样丢弃并计数、不重建（`TCOND-PROBE-21`）；本地磁盘不可写时业务请求正常完成且事件标注 `JFR_UNAVAILABLE`（`TCOND-PROBE-17`）。
 
 #### 5.1.4 REQ-PROBE-04 有界事件流与丢失可见
 
@@ -369,7 +369,7 @@ sequenceDiagram
 | RULE-PROBE-11 | REQ-PROBE-08 | 计算 | 开关置为关闭 | 开关状态 | 停止新证据与上报；进行中导出中断并标注缺口；缓冲按限额保留；Trace 不受影响 | 采集状态变化 | 无 | 关闭后无新证据，Trace 正常 |
 | RULE-PROBE-12 | REQ-PROBE-09 | 计算 | 证据入队 | 事件批次 | 业务线程只入队；序列化、网络与重试在独立线程 | 线程归属固定 | 无 | 业务线程栈无网络调用 |
 | RULE-PROBE-13 | REQ-PROBE-02 | 计算 | 节点完成后的基线维护 | 完成节点耗时样本 | 操作键取操作类型与入口标识；近 24 小时滑动窗；样本下限 100；每 5 分钟重算 P95 | 基线值更新 | 无 | 基线值与启停状态可读出 |
-| RULE-PROBE-14 | REQ-PROBE-03 | 计算 | 证据包生成完成且脱敏通过 | 证据包字节、校验和 | 先上传到接入侧，由接入侧写入对象存储并返回对象键与校验和，再写事件批次；上传失败按 `RULE-PROBE-07` 重试，超限丢弃并计数 | 对象键写入事件 | 上传失败计入丢弃 | 接入侧可按对象键取回且校验和一致 |
+| RULE-PROBE-14 | REQ-PROBE-03 | 计算 | 证据包生成完成且脱敏通过 | 证据包字节、校验和 | 先上传到接入侧，由接入侧写入对象存储并返回对象键与校验和，再写事件批次；可重试失败按 `RULE-PROBE-07` 重试；校验和不符（400 `CHECKSUM_MISMATCH`）与超限（413 `OBJECT_TOO_LARGE`）丢弃该证据包并计入丢失计数与缺口，不重试、不自动重建（`CONFIRM-M1-23`、`CONFIRM-M1-24`） | 对象键写入事件 | 上传失败计入丢弃 | 接入侧可按对象键取回且校验和一致 |
 
 ### 5.3 单据、页面与操作要求
 
@@ -505,6 +505,8 @@ sequenceDiagram
 | BDD-PROBE-19 | REQ-PROBE-05 | RULE-PROBE-07、RULE-PROBE-14 | 异常 | ROLE-OPS | 上报凭据缺失、无效或无上报权限 | 上报批次与上传证据包 | 未认证返回 401、无权限返回 403，凭据不出现在日志与事件中 | 已确认 |
 | BDD-PROBE-20 | REQ-PROBE-05 | RULE-PROBE-07 | 正常 | ROLE-OPS | 接入侧可用且批次校验通过 | 上报一批证据事件 | 接入侧返回 `PERSISTED` 与已接收计数，本地记录数与已接收计数一致 | 已确认 |
 | BDD-PROBE-21 | REQ-PROBE-05 | RULE-PROBE-07 | 边界 | ROLE-OPS | 上报批次超过 5 MB 且接入侧返回 413 | 按 5 MB 上限拆批后重发一次 | 拆批重发成功的部分不计数；拆批后仍超限的批次被丢弃并计入丢失计数与缺口 | 已确认 |
+| BDD-PROBE-22 | REQ-PROBE-03 | RULE-PROBE-14 | 异常 | ROLE-OPS | 上传证据包时接入侧返回 400 `CHECKSUM_MISMATCH` | 上传证据包 | 该证据包被丢弃并计入丢失计数与缺口，不重试、不自动重建后重传；引用该对象的证据事件不上报（`CONFIRM-M1-24`） | 已确认 |
+| BDD-PROBE-23 | REQ-PROBE-03 | RULE-PROBE-14 | 边界 | ROLE-OPS | 单个证据包超过 200 MB 且接入侧返回 413 `OBJECT_TOO_LARGE` | 上传证据包 | 该证据包被丢弃并计入丢失计数与缺口，不重试、不重建；引用该对象的证据事件不上报（`CONFIRM-M1-23`） | 已确认 |
 
 ### 8.1 测试依据与判据
 
@@ -523,12 +525,14 @@ sequenceDiagram
 | TCOND-PROBE-11 | REQ-PROBE-09 | RULE-PROBE-12、BDD-PROBE-11 | 上报阻塞业务线程 | 业务线程无网络调用 | 出现网络调用即失败 | 上报线程满时按队列规则丢弃 | 无权限分支 | 是 |
 | TCOND-PROBE-12 | REQ-PROBE-10 | RULE-PROBE-10、BDD-PROBE-12 | 长事务误判或状态不收敛 | 超时为 `UNKNOWN_END`，补齐后 `COMPLETED` | 迟到 END 被丢弃或产生两条节点即失败 | 超时上限小于录制滚动窗口，补齐窗口内可更新 | 无权限分支 | 是 |
 | TCOND-PROBE-13 | REQ-PROBE-03 | RULE-PROBE-05、BDD-PROBE-14 | 并发导出让磁盘与 CPU 过载 | 每个采集实例内同时导出数不超过 1 | 同一实例出现两个同时导出即失败 | 第二个导出排队等待前一个结束；集群级上限不在本条件判定范围 | 无权限分支 | 是 |
-| TCOND-PROBE-14 | REQ-PROBE-03 | RULE-PROBE-14、BDD-PROBE-15 | 事件先于对象到达导致证据不可取回 | 对象上传成功后才上报引用 | 引用未上传对象即失败 | 上传失败按重试规则，超限丢弃并计数 | 无权限分支 | 是 |
+| TCOND-PROBE-14 | REQ-PROBE-03 | RULE-PROBE-14、BDD-PROBE-15 | 事件先于对象到达导致证据不可取回 | 对象上传成功后才上报引用 | 引用未上传对象即失败 | 上传失败按重试规则处理；校验和不符或超限丢弃证据包并计入丢失计数与缺口 | 无权限分支 | 是 |
 | TCOND-PROBE-15 | REQ-PROBE-05 | RULE-PROBE-07、BDD-PROBE-16 | 部分成功重复或遗漏 | 成功项不重发，失败项仅按 `eventId` 重试，已接收计数与失败列表之和等于本批事件数 | 成功项重发、失败项遗漏或计数不一致即失败 | 重试耗尽后按限额丢弃并计入丢失计数与缺口 | 无权限分支 | 是 |
 | TCOND-PROBE-16 | REQ-PROBE-04 | RULE-PROBE-06、BDD-PROBE-17 | 队列全高优先级时阻塞业务或挤掉故障事件 | 新事件被拒绝并计入丢失计数与缺口，既有故障事件保留，业务线程不阻塞 | 故障事件被挤出、计数缺失或业务线程阻塞即失败 | 队列恢复容量后后续事件正常入队 | 无权限分支 | 是 |
 | TCOND-PROBE-17 | REQ-PROBE-03 | RULE-PROBE-04、BDD-PROBE-18 | JFR 异常拖垮业务 | 业务请求成功率不低于注入前基线且无请求失败，`JFR_UNAVAILABLE` 计数可读出 | 业务失败或 `JFR_UNAVAILABLE` 未标注即失败 | 磁盘恢复可写后，后续触发可正常录制并计数 | 无权限分支 | 是 |
 | TCOND-PROBE-18 | REQ-PROBE-05 | RULE-PROBE-07、RULE-PROBE-14、BDD-PROBE-19 | 鉴权失败处理不一致或凭据外泄 | 未认证返回 401、无权限返回 403，日志与事件中无凭据 | 状态码不符或凭据出现在日志与事件即失败 | 凭据有效时批次与证据包上传按正常路径处理 | 未认证与无权限两类状态分别核对 | 是 |
 | TCOND-PROBE-19 | REQ-PROBE-05 | RULE-PROBE-07、BDD-PROBE-21 | 413 拆批重发丢失计数不一致 | 批次超过 5 MB 时按上限拆批后重发一次，拆批重发成功不计数 | 未拆批、自动重试或拆批重发成功仍计数即失败 | 拆批后仍超限的批次丢弃并计入丢失计数与缺口 | 无权限分支 | 是 |
+| TCOND-PROBE-20 | REQ-PROBE-03 | RULE-PROBE-14、BDD-PROBE-22 | 校验和不符被当作可重试，导致重复上传或静默丢弃 | 校验和不符时丢弃该证据包并计入丢失计数与缺口，不重试、不自动重建 | 发生重试、重复上传、未计数，或仍上报引用该对象的证据事件即失败 | 校验通过的证据包上传与事件上报按正常路径处理 | 无权限分支 | 是 |
+| TCOND-PROBE-21 | REQ-PROBE-03 | RULE-PROBE-14、BDD-PROBE-23 | 超限证据包反复重试挤占带宽或丢失计数缺失 | 单个证据包超过 200 MB 时丢弃并计入丢失计数与缺口，不重试、不重建 | 发生重试、重建后重传、未计数，或仍上报引用该对象的证据事件即失败 | 未超限证据包上传按正常路径处理 | 无权限分支 | 是 |
 
 ## 9. 非功能、权限、日志与安全要求
 
@@ -573,7 +577,7 @@ sequenceDiagram
 | CTR-PROBE-01 | OP-PROBE-01 | 出站 | `exportId` | 导出包标识 | 证据元数据 | FLD-PROBE-17 | 原样传递 | 空值省略 | 空值省略 | 否 | SRC-M1-SPEC |
 | CTR-PROBE-01 | OP-PROBE-01 | 出站 | `lostCount` | 丢失计数 | 证据批次 | FLD-PROBE-10 | 原样传递 | 空值写 0 | 空值写 0 | 否 | SRC-M1-SPEC |
 | CTR-PROBE-01 | OP-PROBE-01 | 出站 | `coverageRange` | 覆盖区间（已成功采集事件的最小与最大发生时间） | 证据批次 | FLD-PROBE-11 | 原样传递（ISO 8601） | 空值省略 | 空值省略 | 否 | SRC-M1-SPEC |
-| CTR-PROBE-01 | OP-PROBE-01 | 出站 | `gapRanges` | 缺口区间（丢失事件发生时段） | 证据批次 | FLD-PROBE-18 | 时间区间数组，原样传递（ISO 8601） | 空值省略 | 空值省略；本 Unit 新增字段，`CTR-INGEST-01` 字段表登记与接收方式由接入侧单元变更承接，未对齐前接入侧不接收、不展示（`Q-PROBE-09`） | 否 | SRC-M1-SPEC |
+| CTR-PROBE-01 | OP-PROBE-01 | 出站 | `gapRanges` | 缺口区间（丢失事件发生时段） | 证据批次 | FLD-PROBE-18 | 时间区间数组，原样传递（ISO 8601） | 空值省略 | 空值省略；本 Unit 新增字段，`CTR-INGEST-01` 字段表登记与接收方式由接入侧单元变更承接，未对齐前缺口区间仅在采集侧可读，接入侧是否接收与展示以 `CTR-INGEST-01` 字段登记为准（`Q-PROBE-09`） | 否 | SRC-M1-SPEC |
 | CTR-PROBE-01 | OP-PROBE-01 | 入站 | `batchId` | 批次标识 | 证据批次 | FLD-PROBE-12 | 原样回显 | 缺失视为响应非法并重试 | 响应非法重试 | 否 | SRC-M1-SPEC |
 | CTR-PROBE-01 | OP-PROBE-01 | 入站 | `batchStatus` | 批次状态 | 证据批次 | FLD-PROBE-12 | 原样记录 | 缺失视为响应非法并重试 | 响应非法重试 | 否 | SRC-M1-SPEC |
 | CTR-PROBE-01 | OP-PROBE-01 | 入站 | `acceptedCount` | 已接收事件数 | 证据批次 | FLD-PROBE-10 | 用于核对补传结果 | 缺失视为响应非法并重试 | 响应非法重试 | 否 | SRC-M1-SPEC |
@@ -591,7 +595,7 @@ sequenceDiagram
 | ERR-PROBE-03 | 413 `BATCH_TOO_LARGE` | 批次超过 5 MB | 批次过大 | 不自动重试；按 5 MB 上限拆批后重发一次，拆批重发成功不计数，仍超限丢弃并计入丢失计数与缺口 | 规格约定 | SRC-M1-SPEC |
 | ERR-PROBE-04 | 429 `OVERLOAD` | 接入侧并发或体积超限 | 过载，稍后重试 | 是 | 规格约定 | SRC-M1-SPEC |
 | ERR-PROBE-05 | 503 `STORAGE_UNAVAILABLE` | 接入侧存储不可用 | 接入侧暂不可用 | 是 | 规格约定 | SRC-M1-SPEC |
-| ERR-PROBE-06 | 400 `CHECKSUM_MISMATCH` | 上传校验和与对象不一致 | 对象校验失败 | 否 | 规格约定 | SRC-M1-SPEC |
+| ERR-PROBE-06 | 400 `CHECKSUM_MISMATCH` | 上传校验和与对象不一致 | 对象校验失败 | 否 | 规格约定；处置口径经项目方确认（`CONFIRM-M1-24`：丢弃并计数，不重试、不自动重建） | SRC-M1-SPEC |
 | ERR-PROBE-07 | 413 `OBJECT_TOO_LARGE` | 单个证据包超过 200 MB | 证据包过大 | 否 | 规格约定；处置口径经项目方确认（`CONFIRM-M1-23`：丢弃并计数，不重试） | SRC-M1-SPEC |
 | ERR-PROBE-08 | 401 `UNAUTHENTICATED` | 上传凭据缺失或无效 | 未认证 | 否 | 规格约定 | SRC-M1-SPEC |
 | ERR-PROBE-09 | 429 `OVERLOAD` | 对象存储限额触发 | 过载，稍后重试 | 是 | 规格约定 | SRC-M1-SPEC |
@@ -612,15 +616,15 @@ sequenceDiagram
 | Q-PROBE-06 | REQ-PROBE-01 | 中 | 目标环境允许的本地写入目录与权限 | 未提供；进入 G2 前由项目方确认，磁盘不可写时按 `RULE-PROBE-04` 降级 | 项目方 | 未指定 |
 | Q-PROBE-07 | REQ-PROBE-10 | 中 | 超时上限 10 分钟与长事务业务语义是否冲突 | 未提供，暂用 10 分钟初值；进入 G2 前由项目方确认或改为按操作配置 | 项目方 | 未指定 |
 | Q-PROBE-08 | ERR-PROBE-01 | 中 | 错误码命名空间是否与苍穹统一编码 | 采用本系统自定命名空间，不占用苍穹应用编码前缀；如需统一编码另行确认 | 项目方 | 未指定 |
-| Q-PROBE-09 | CTR-PROBE-01 | 中 | 缺口区间字段与接入侧的字段对齐 | 本 Unit 新增 `gapRanges` 并写入 `CTR-PROBE-01` 字段映射；`CTR-INGEST-01` 字段表登记与接收方式由接入侧单元变更承接，未对齐前接入侧不接收、不展示，缺口区间仅在采集侧可读；G2 前由监控工程维护方与接入侧书面确认 | 监控工程维护方 | 进入 G2 前 |
+| Q-PROBE-09 | CTR-PROBE-01 | 中 | 缺口区间字段与接入侧的字段对齐 | 本 Unit 新增 `gapRanges` 并写入 `CTR-PROBE-01` 字段映射；`CTR-INGEST-01` 字段表登记与接收方式由接入侧单元变更承接，未对齐前缺口区间仅在采集侧可读，接入侧是否接收与展示以 `CTR-INGEST-01` 字段登记为准；G2 前由监控工程维护方与接入侧书面确认 | 监控工程维护方 | 进入 G2 前 |
 | Q-PROBE-10 | REQ-PROBE-01 | 高 | 目标苍穹版本/补丁、部署形态与 JVM 启动参数 | 未提供；本轮 G1 仅覆盖本地 Docker 合成，范围风险按 `EVD-M1-G1-RISK-ACCEPT` 接受（批准人项目方、日期 2026-11-24、责任人监控工程维护方、期限 G2 设计评审前、失效条件为目标环境事实变化或进入 G2 设计）；进入 G2 前由项目方确认 | 项目方 | 未指定 |
-| Q-PROBE-11 | NFR-PROBE-08 | 中 | 采集侧审计留痕保留期 30 天是否有客户依据 | 规格初值，客户确认未取得；G1 按 30 天初值可调执行，进入 G2 前由项目方确认或按确认值调整 | 项目方 | 未指定 |
+| Q-PROBE-11 | NFR-PROBE-08 | 中 | 采集侧审计留痕保留期 30 天是否有客户依据 | 规格初值，客户确认未取得；G1 按 30 天初值可调执行，进入 G2 前由项目方确认或按确认值调整 | 项目方 | 进入 G2 前 |
 
 ## 12. 追溯矩阵
 
 | 来源ID@版本 | 需求 | 规则 | 适配差异 | 验收场景 | 测试条件 | 菜单导航 | 状态 |
 |---|---|---|---|---|---|---|---|
-| SRC-M1-SPEC@v1 | REQ-PROBE-01、REQ-PROBE-02、REQ-PROBE-04、REQ-PROBE-05、REQ-PROBE-07、REQ-PROBE-08、REQ-PROBE-09、REQ-PROBE-10 | RULE-PROBE-01、RULE-PROBE-02、RULE-PROBE-06、RULE-PROBE-07、RULE-PROBE-09、RULE-PROBE-10、RULE-PROBE-11、RULE-PROBE-12、RULE-PROBE-13 | GAP-PROBE-01、GAP-PROBE-02、GAP-PROBE-04、GAP-PROBE-05、GAP-PROBE-07、GAP-PROBE-08、GAP-PROBE-09、GAP-PROBE-10 | BDD-PROBE-01、02、05、06、09、10、11、12、16、17、19、20、21 | TCOND-PROBE-01、02、05、06、09、10、11、12、15、16、18、19 | N/A | REVIEWING |
+| SRC-M1-SPEC@v1 | REQ-PROBE-01、REQ-PROBE-02、REQ-PROBE-04、REQ-PROBE-05、REQ-PROBE-07、REQ-PROBE-08、REQ-PROBE-09、REQ-PROBE-10 | RULE-PROBE-01、RULE-PROBE-02、RULE-PROBE-06、RULE-PROBE-07、RULE-PROBE-09、RULE-PROBE-10、RULE-PROBE-11、RULE-PROBE-12、RULE-PROBE-13 | GAP-PROBE-01、GAP-PROBE-02、GAP-PROBE-04、GAP-PROBE-05、GAP-PROBE-07、GAP-PROBE-08、GAP-PROBE-09、GAP-PROBE-10 | BDD-PROBE-01、02、05、06、09、10、11、12、16、17、19、20、21、22、23 | TCOND-PROBE-01、02、05、06、09、10、11、12、15、16、18、19、20、21 | N/A | REVIEWING |
 | SRC-M1-JFR@v1 | REQ-PROBE-03 | RULE-PROBE-03、RULE-PROBE-04、RULE-PROBE-05、RULE-PROBE-14 | GAP-PROBE-03 | BDD-PROBE-03、04、14、15、18 | TCOND-PROBE-03、04、13、14、17 | N/A | REVIEWING |
 | SRC-M1-SW@v1 | REQ-PROBE-06 | RULE-PROBE-08 | GAP-PROBE-06 | BDD-PROBE-07、08、13 | TCOND-PROBE-07、08 | N/A | REVIEWING |
 
@@ -638,7 +642,7 @@ sequenceDiagram
 | Q-PROBE-06 | 待确认 | REQ-PROBE-01、REQ-PROBE-03、BDD-PROBE-18、TCOND-PROBE-17、NFR-PROBE-02 | 目标环境允许的本地写入目录与权限未提供；目前只定义磁盘不可写时 JFR 降级、事件标注 `JFR_UNAVAILABLE` 的行为 | 项目方 | 进入 G2 前 | 项目方书面提供允许写入目录与权限，并在目标环境验证可写；未确认前按 JFR 降级路径验收 |
 | Q-PROBE-07 | 待确认 | REQ-PROBE-10、BDD-PROBE-12、TCOND-PROBE-12 | 超时上限 10 分钟可能与长事务业务语义冲突；目前按 10 分钟初值收敛 `UNKNOWN_END`，长事务是否需按操作配置未定 | 项目方 | 进入 G2 前 | 项目方确认 10 分钟是否可接受或给出按操作配置的规则，据此更新状态规则与测试条件 |
 | Q-PROBE-08 | 待确认 | ERR-PROBE-01、ERR-PROBE-02、ERR-PROBE-03、ERR-PROBE-04、ERR-PROBE-05、ERR-PROBE-06、ERR-PROBE-07、ERR-PROBE-08、ERR-PROBE-09、ERR-PROBE-10、ERR-PROBE-11、CTR-PROBE-01、CTR-PROBE-02 | 错误码采用本系统自定命名空间，不占用苍穹应用编码前缀；是否需与苍穹统一编码未定，影响错误表与接口约定的展示与对接 | 项目方 | 进入 G2 前或与统一编码决策同步 | 项目方确认沿用自定命名空间或要求统一编码；若要求统一，更新错误表、接口约定与测试条件后关闭 |
-| Q-PROBE-09 | 待确认 | CTR-PROBE-01、FLD-PROBE-11、FLD-PROBE-18、FRULE-PROBE-03、LINK-PROBE-02、BDD-PROBE-05、BDD-PROBE-17、TCOND-PROBE-05、TCOND-PROBE-16 | 本 Unit 新增 `gapRanges` 并写入 `CTR-PROBE-01` 字段映射；`CTR-INGEST-01` 字段表登记与接收方式由接入侧单元变更承接，未对齐前接入侧不接收、不展示，缺口区间只在采集侧可读 | 监控工程维护方 | 进入 G2 前 | 监控工程维护方与接入侧书面确认 `gapRanges` 在 `CTR-INGEST-01` 的登记、接收与展示方式，联调验证通过后关闭 |
+| Q-PROBE-09 | 待确认 | CTR-PROBE-01、FLD-PROBE-11、FLD-PROBE-18、FRULE-PROBE-03、LINK-PROBE-02、BDD-PROBE-05、BDD-PROBE-17、TCOND-PROBE-05、TCOND-PROBE-16 | 本 Unit 新增 `gapRanges` 并写入 `CTR-PROBE-01` 字段映射；`CTR-INGEST-01` 字段表登记与接收方式由接入侧单元变更承接，未对齐前缺口区间仅在采集侧可读，接入侧是否接收与展示以 `CTR-INGEST-01` 字段登记为准 | 监控工程维护方 | 进入 G2 前 | 监控工程维护方与接入侧书面确认 `gapRanges` 在 `CTR-INGEST-01` 的登记、接收与展示方式，联调验证通过后关闭 |
 | Q-PROBE-10 | 待确认 | REQ-PROBE-01 至 REQ-PROBE-10、NFR-PROBE-07、GAP-PROBE-01 至 GAP-PROBE-10 | 目标苍穹版本/补丁、部署形态与 JVM 启动参数未提供；本轮 G1 仅覆盖本地 Docker 合成，范围风险按 `EVD-M1-G1-RISK-ACCEPT` 接受（批准人项目方、日期 2026-11-24、责任人监控工程维护方、期限 G2 设计评审前、失效条件为目标环境事实变化或进入 G2 设计），目标环境的 JFR 可用性与部署约束尚未核实 | 项目方 | 进入 G2 前 | 项目方书面提供版本/补丁、部署形态与 JVM 参数，并复核本地结论在目标环境的适用性，据此更新环境类判据 |
 | Q-PROBE-11 | 待确认 | NFR-PROBE-08、REQ-PROBE-01 | 审计留痕保留期 30 天为规格初值，客户依据未取得；本轮按初值可调执行，不改变 G1 只覆盖本地 Docker 合成的结论 | 项目方 | 进入 G2 前 | 项目方书面确认 30 天是否可接受或给出客户依据的保留期，据此更新 NFR-PROBE-08 与留存核对方式 |
 <!-- GENERATED:END -->

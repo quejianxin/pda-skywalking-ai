@@ -4,8 +4,8 @@ specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
 unitId: "PDA-INGEST"
 unitType: "API"
-version: "0.2.2"
-previousVersion: "0.2.1"
+version: "0.2.3"
+previousVersion: "0.2.2"
 changeLevel: "PATCH"
 status: "DRAFT"
 title: "证据接入服务"
@@ -236,7 +236,7 @@ baselineState: "N/A"
 | BDD-INGEST-10 | REQ-INGEST-06 | RULE-INGEST-10 | 边界 | ROLE-SYSTEM | 批次超过留存期 | 系统定时任务执行清理 | 批次状态为 EXPIRED，证据包不可下载 | 已确认 | 是 |
 | BDD-INGEST-11 | REQ-INGEST-05 | RULE-INGEST-11 | 正常 | ROLE-OPS | 存在多个实例的事件 | 按实例与时间窗查询 | 返回匹配记录、分页游标与总数 | 已确认 | 是 |
 | BDD-INGEST-12 | REQ-INGEST-08 | RULE-INGEST-13 | 异常 | ROLE-COLLECTOR | 请求不带凭据 | 调用上报或查询接口 | 返回 401 UNAUTHENTICATED，无数据写入或返回 | 已确认 | 是 |
-| BDD-INGEST-13 | REQ-INGEST-04 | RULE-INGEST-06 | 异常 | ROLE-COLLECTOR | 上传证据包的校验和与内容不符 | 上传对象 | 返回 400 CHECKSUM_MISMATCH，对象不进入存储 | 已确认 | 是 |
+| BDD-INGEST-13 | REQ-INGEST-04 | RULE-INGEST-06 | 异常 | ROLE-COLLECTOR | 上传证据包的校验和与内容不符 | 上传对象 | 返回 400 CHECKSUM_MISMATCH，对象不进入存储；采集侧丢弃该证据包并计数（`CONFIRM-M1-24`） | 已确认 | 是 |
 | BDD-INGEST-14 | REQ-INGEST-04 | RULE-INGEST-07 | 正常 | ROLE-OPS | 对象已上传且调用方有查询授权 | 下载对象 | 返回对象流并生成下载审计记录 | 已确认 | 是 |
 | BDD-INGEST-15 | REQ-INGEST-09 | RULE-INGEST-14 | 正常 | ROLE-OPS | 已处理多个批次 | 调用 GET /evidence/stats 查询接入计数 | 接收、失败、拒收与清理计数与批次记录一致 | 已确认 | 是 |
 | BDD-INGEST-16 | REQ-INGEST-08 | RULE-INGEST-13 | 异常 | ROLE-COLLECTOR | 上传请求不带凭据 | 调用证据包上传接口 | 返回 401 UNAUTHENTICATED，对象不写入 | 已确认 | 是 |
@@ -331,9 +331,9 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 <!-- unit:traceability.links -->
 | 来源ID@文档版本 | 目标ID@文档版本 | 关系 | 状态 |
 |---|---|---|---|
-| SRC-M1-SPEC@v1 | REQ-INGEST-01@v0.2.2, OBJ-INGEST-01@v0.2.2, RULE-INGEST-01@v0.2.2, RULE-INGEST-05@v0.2.2, RULE-INGEST-12@v0.2.2, BDD-INGEST-01@v0.2.2, BDD-INGEST-02@v0.2.2, BDD-INGEST-05@v0.2.2, TCOND-INGEST-01@v0.2.2, TCOND-INGEST-02@v0.2.2, TCOND-INGEST-05@v0.2.2, REQ-INGEST-02@v0.2.2, OBJ-INGEST-02@v0.2.2, RULE-INGEST-02@v0.2.2, RULE-INGEST-03@v0.2.2, BDD-INGEST-03@v0.2.2, BDD-INGEST-04@v0.2.2, TCOND-INGEST-03@v0.2.2, TCOND-INGEST-04@v0.2.2, REQ-INGEST-03@v0.2.2, OBJ-INGEST-03@v0.2.2, RULE-INGEST-04@v0.2.2, BDD-INGEST-09@v0.2.2, TCOND-INGEST-09@v0.2.2, REQ-INGEST-04@v0.2.2, OBJ-INGEST-04@v0.2.2, RULE-INGEST-06@v0.2.2, RULE-INGEST-07@v0.2.2, BDD-INGEST-13@v0.2.2, BDD-INGEST-14@v0.2.2, TCOND-INGEST-13@v0.2.2, TCOND-INGEST-14@v0.2.2, REQ-INGEST-05@v0.2.2, OBJ-INGEST-05@v0.2.2, RULE-INGEST-11@v0.2.2, BDD-INGEST-11@v0.2.2, TCOND-INGEST-11@v0.2.2, REQ-INGEST-06@v0.2.2, OBJ-INGEST-06@v0.2.2, RULE-INGEST-10@v0.2.2, BDD-INGEST-10@v0.2.2, TCOND-INGEST-10@v0.2.2, REQ-INGEST-07@v0.2.2, OBJ-INGEST-07@v0.2.2, RULE-INGEST-08@v0.2.2, RULE-INGEST-09@v0.2.2, BDD-INGEST-06@v0.2.2, BDD-INGEST-07@v0.2.2, BDD-INGEST-08@v0.2.2, TCOND-INGEST-06@v0.2.2, TCOND-INGEST-07@v0.2.2, TCOND-INGEST-08@v0.2.2, REQ-INGEST-08@v0.2.2, OBJ-INGEST-08@v0.2.2, RULE-INGEST-13@v0.2.2, BDD-INGEST-12@v0.2.2, TCOND-INGEST-12@v0.2.2, REQ-INGEST-09@v0.2.2, OBJ-INGEST-09@v0.2.2, RULE-INGEST-14@v0.2.2, BDD-INGEST-15@v0.2.2, TCOND-INGEST-15@v0.2.2, RULE-INGEST-15@v0.2.2, RULE-INGEST-16@v0.2.2, RULE-INGEST-17@v0.2.2, BDD-INGEST-16@v0.2.2, BDD-INGEST-17@v0.2.2, BDD-INGEST-18@v0.2.2, BDD-INGEST-19@v0.2.2, BDD-INGEST-20@v0.2.2, BDD-INGEST-21@v0.2.2, TCOND-INGEST-16@v0.2.2, TCOND-INGEST-17@v0.2.2, TCOND-INGEST-18@v0.2.2, TCOND-INGEST-19@v0.2.2, TCOND-INGEST-20@v0.2.2, TCOND-INGEST-21@v0.2.2, BDD-INGEST-22@v0.2.2, TCOND-INGEST-22@v0.2.2 | 派生 | 候选 |
-| SRC-M1-SW@v1 | REQ-INGEST-03@v0.2.2, OBJ-INGEST-03@v0.2.2, RULE-INGEST-04@v0.2.2, BDD-INGEST-09@v0.2.2, TCOND-INGEST-09@v0.2.2 | 派生 | 候选 |
-| SRC-M1-M0@v1 | REQ-INGEST-09@v0.2.2, OBJ-INGEST-09@v0.2.2, RULE-INGEST-14@v0.2.2, BDD-INGEST-15@v0.2.2, TCOND-INGEST-15@v0.2.2 | 派生 | 候选 |
+| SRC-M1-SPEC@v1 | REQ-INGEST-01@v0.2.3, OBJ-INGEST-01@v0.2.3, RULE-INGEST-01@v0.2.3, RULE-INGEST-05@v0.2.3, RULE-INGEST-12@v0.2.3, BDD-INGEST-01@v0.2.3, BDD-INGEST-02@v0.2.3, BDD-INGEST-05@v0.2.3, TCOND-INGEST-01@v0.2.3, TCOND-INGEST-02@v0.2.3, TCOND-INGEST-05@v0.2.3, REQ-INGEST-02@v0.2.3, OBJ-INGEST-02@v0.2.3, RULE-INGEST-02@v0.2.3, RULE-INGEST-03@v0.2.3, BDD-INGEST-03@v0.2.3, BDD-INGEST-04@v0.2.3, TCOND-INGEST-03@v0.2.3, TCOND-INGEST-04@v0.2.3, REQ-INGEST-03@v0.2.3, OBJ-INGEST-03@v0.2.3, RULE-INGEST-04@v0.2.3, BDD-INGEST-09@v0.2.3, TCOND-INGEST-09@v0.2.3, REQ-INGEST-04@v0.2.3, OBJ-INGEST-04@v0.2.3, RULE-INGEST-06@v0.2.3, RULE-INGEST-07@v0.2.3, BDD-INGEST-13@v0.2.3, BDD-INGEST-14@v0.2.3, TCOND-INGEST-13@v0.2.3, TCOND-INGEST-14@v0.2.3, REQ-INGEST-05@v0.2.3, OBJ-INGEST-05@v0.2.3, RULE-INGEST-11@v0.2.3, BDD-INGEST-11@v0.2.3, TCOND-INGEST-11@v0.2.3, REQ-INGEST-06@v0.2.3, OBJ-INGEST-06@v0.2.3, RULE-INGEST-10@v0.2.3, BDD-INGEST-10@v0.2.3, TCOND-INGEST-10@v0.2.3, REQ-INGEST-07@v0.2.3, OBJ-INGEST-07@v0.2.3, RULE-INGEST-08@v0.2.3, RULE-INGEST-09@v0.2.3, BDD-INGEST-06@v0.2.3, BDD-INGEST-07@v0.2.3, BDD-INGEST-08@v0.2.3, TCOND-INGEST-06@v0.2.3, TCOND-INGEST-07@v0.2.3, TCOND-INGEST-08@v0.2.3, REQ-INGEST-08@v0.2.3, OBJ-INGEST-08@v0.2.3, RULE-INGEST-13@v0.2.3, BDD-INGEST-12@v0.2.3, TCOND-INGEST-12@v0.2.3, REQ-INGEST-09@v0.2.3, OBJ-INGEST-09@v0.2.3, RULE-INGEST-14@v0.2.3, BDD-INGEST-15@v0.2.3, TCOND-INGEST-15@v0.2.3, RULE-INGEST-15@v0.2.3, RULE-INGEST-16@v0.2.3, RULE-INGEST-17@v0.2.3, BDD-INGEST-16@v0.2.3, BDD-INGEST-17@v0.2.3, BDD-INGEST-18@v0.2.3, BDD-INGEST-19@v0.2.3, BDD-INGEST-20@v0.2.3, BDD-INGEST-21@v0.2.3, TCOND-INGEST-16@v0.2.3, TCOND-INGEST-17@v0.2.3, TCOND-INGEST-18@v0.2.3, TCOND-INGEST-19@v0.2.3, TCOND-INGEST-20@v0.2.3, TCOND-INGEST-21@v0.2.3, BDD-INGEST-22@v0.2.3, TCOND-INGEST-22@v0.2.3 | 派生 | 候选 |
+| SRC-M1-SW@v1 | REQ-INGEST-03@v0.2.3, OBJ-INGEST-03@v0.2.3, RULE-INGEST-04@v0.2.3, BDD-INGEST-09@v0.2.3, TCOND-INGEST-09@v0.2.3 | 派生 | 候选 |
+| SRC-M1-M0@v1 | REQ-INGEST-09@v0.2.3, OBJ-INGEST-09@v0.2.3, RULE-INGEST-14@v0.2.3, BDD-INGEST-15@v0.2.3, TCOND-INGEST-15@v0.2.3 | 派生 | 候选 |
 
 <!-- unit:changeHistory -->
 | CHG ID | Run ID | 版本级别 | 前版本 | 当前版本 | 时间 | 目标分区 | 原因 | 回滚影响 | 用户确认 |
@@ -342,6 +342,7 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 | CHG-M1-INGEST-CONFIRM | RUN-M1-CONFIRM-20261124 | MINOR | 0.1.0 | 0.2.0 | 2026-11-24 | unit:requirement.objectives、unit:scenario.bdd、unit:requirement.summary、unit:requirement.clarifications | 按项目方 M1 业务确认清单 18 项答复回填确认字段，并确认存储沿用现有 PostgreSQL 与 S3 兼容存储 | 候选文档，可回到 0.1.0 候选 | 已确认 |
 | CHG-M1-INGEST-QA2 | RUN-M1-QA2-20261124 | PATCH | 0.2.0 | 0.2.1 | 2026-11-24 | 全部分区 | 按独立需求质检结论加固：明确 G1 范围与待确认项、统一 REJECTED 重发语义、补全全失败与上传鉴权、计数与查询结构、清理周期与孤儿对象、查询超时与重试初值、角色模型 | 候选文档，可回到 0.2.0 候选 | 质检结论驱动，无需业务再确认 |
 | CHG-M1-INGEST-QA3 | RUN-M1-QA3-REWORK-20261124 | PATCH | 0.2.1 | 0.2.2 | 2026-11-24 | 全部分区 | 按第二轮独立需求质检结论加固：统一批次失败/回滚/重发状态机，补 202 响应与 RECEIVED 出站枚举，明确累计计数口径与统计参数，删除手工清理重跑，解耦滞留补偿扫描，放宽系统角色，补对象键编码边界与静态加密风险项 | 候选文档，可回到 0.2.1 候选 | 质检结论驱动，无需业务再确认 |
+| CHG-M1-INGEST-QA5 | RUN-M1-QA5-REWORK-20261124 | PATCH | 0.2.2 | 0.2.3 | 2026-11-24 | unit:contract.errors、unit:scenario.bdd、unit:changeHistory | 按第四轮独立质检 `R4-02`/`F-R4-01` 与项目方裁决：`ERR-INGEST-10` 校验和不符、`ERR-INGEST-12` 超 200 MB 统一为丢弃并计数、不重试（`CONFIRM-M1-23`、`CONFIRM-M1-24`），与采集侧同口径 | 候选文档，可回到 0.2.2 候选 | 项目方 2026-11-24 答复（校验和不符与超限均取丢弃并计数） |
 
 ## A6. 按需分区片段
 
@@ -545,9 +546,9 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 | CTR-INGEST-02 | OP-INGEST-02 | ERR-INGEST-07 | 400 | BAD_QUERY | 条件非法或游标非法 | 查询条件无效 | 否 | 调整条件后重试 | traceId | SRC-M1-SPEC |
 | CTR-INGEST-02 | OP-INGEST-02 | ERR-INGEST-08 | 401 | UNAUTHENTICATED | 凭据缺失或无效 | 未认证 | 否 | 重新取得凭据 | traceId | SRC-M1-SPEC |
 | CTR-INGEST-02 | OP-INGEST-02 | ERR-INGEST-09 | 403 | FORBIDDEN | 无查询权限 | 无权限 | 否 | 申请授权 | traceId | SRC-M1-SPEC |
-| CTR-INGEST-03 | OP-INGEST-03 | ERR-INGEST-10 | 400 | CHECKSUM_MISMATCH | 上传校验和与内容不符 | 对象校验失败 | 否 | 重新生成证据包后重传 | objectKey | SRC-M1-SPEC |
+| CTR-INGEST-03 | OP-INGEST-03 | ERR-INGEST-10 | 400 | CHECKSUM_MISMATCH | 上传校验和与内容不符 | 对象校验失败 | 否 | 丢弃该证据包并计入丢失计数与缺口，不重试、不自动重建后重传（`CONFIRM-M1-24`） | objectKey | SRC-M1-SPEC |
 | CTR-INGEST-03 | OP-INGEST-03 | ERR-INGEST-11 | 400 | SENSITIVE_CONTENT | 对象命中敏感模式 | 内含敏感内容 | 否 | 丢弃该证据包并告警 | objectKey | SRC-M1-SPEC |
-| CTR-INGEST-03 | OP-INGEST-03 | ERR-INGEST-12 | 413 | OBJECT_TOO_LARGE | 单个对象超过 200 MB | 对象过大 | 否 | 缩小录制窗口后重传 | objectKey | SRC-M1-SPEC |
+| CTR-INGEST-03 | OP-INGEST-03 | ERR-INGEST-12 | 413 | OBJECT_TOO_LARGE | 单个对象超过 200 MB | 对象过大 | 否 | 丢弃该证据包并计入丢失计数与缺口，不重试（`CONFIRM-M1-23`） | objectKey | SRC-M1-SPEC |
 | CTR-INGEST-03 | OP-INGEST-04 | ERR-INGEST-13 | 400 | OBJECT_EXPIRED | 对象已过期或不存在 | 对象不可用 | 否 | 记录缺失，不再重试 | objectKey | SRC-M1-SPEC |
 | CTR-INGEST-03 | OP-INGEST-04 | ERR-INGEST-14 | 403 | FORBIDDEN | 无查询权限 | 无权限 | 否 | 申请授权 | 调用方标识 | SRC-M1-SPEC |
 | CTR-INGEST-03 | OP-INGEST-03 | ERR-INGEST-15 | 401 | UNAUTHENTICATED | 上传请求凭据缺失或无效 | 未认证 | 否 | 重新取得凭据后重传；停止上传并计数 | objectKey | SRC-M1-SPEC |

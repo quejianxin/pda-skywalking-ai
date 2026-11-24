@@ -4,8 +4,8 @@ specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
 unitId: "PDA-PROBE"
 unitType: "API"
-version: "0.2.3"
-previousVersion: "0.2.2"
+version: "0.2.4"
+previousVersion: "0.2.3"
 changeLevel: "PATCH"
 status: "DRAFT"
 title: "证据采集 Agent 侧"
@@ -215,7 +215,7 @@ baselineState: "N/A"
 | RULE-PROBE-11 | REQ-PROBE-08 | 计算 | 规格 | 开关置为关闭 | 存在进行中节点或导出 | 开关状态 | 停止新证据生成与上报；进行中导出先中断并在证据包标注缺口；已有缓冲按限额保留；Trace 上报不受影响 | 采集状态变化 | 无 | 关闭后无新证据，业务与 Trace 正常 | SRC-M1-SPEC |
 | RULE-PROBE-12 | REQ-PROBE-09 | 计算 | 规格 | 证据入队 | 上报线程可用 | 事件批次 | 业务线程只入队；序列化、网络调用与重试在独立线程执行 | 线程归属固定 | 无 | 业务线程栈中无网络调用 | SRC-M1-SPEC |
 | RULE-PROBE-13 | REQ-PROBE-02 | 计算 | 规格 | 节点完成后的基线维护 | 操作键已确定 | 完成节点的耗时样本 | 操作键取操作类型与入口标识；窗口为最近 24 小时滑动；样本下限 100 条；每 5 分钟重算 P95 并落本地文件；冷启动无基线时只用固定阈值，样本数达标后自动启用基线阈值 | 基线值更新 | 无 | 基线值与启停状态可读出 | SRC-M1-SPEC |
-| RULE-PROBE-14 | REQ-PROBE-03 | 计算 | 规格 | 证据包生成完成 | 脱敏扫描通过 | 证据包字节、校验和 | 先按 CTR-PROBE-02 把证据包上传到接入侧，由接入侧写入对象存储并返回对象键与校验和，再把对象键与校验和写入事件批次；上传失败按 RULE-PROBE-07 重试，超限则丢弃该证据包并计数，不阻塞后续批次 | 对象键写入事件 | 上传失败计入丢弃 | 接入侧可按对象键取回且校验和一致 | SRC-M1-SPEC |
+| RULE-PROBE-14 | REQ-PROBE-03 | 计算 | 规格 | 证据包生成完成 | 脱敏扫描通过 | 证据包字节、校验和 | 先按 CTR-PROBE-02 把证据包上传到接入侧，由接入侧写入对象存储并返回对象键与校验和，再把对象键与校验和写入事件批次；可重试失败按 RULE-PROBE-07 重试；校验和不符（400 `CHECKSUM_MISMATCH`）与超限（413 `OBJECT_TOO_LARGE`）丢弃该证据包并计入丢失计数与缺口，不重试、不自动重建（`CONFIRM-M1-23`、`CONFIRM-M1-24`），不阻塞后续批次 | 对象键写入事件 | 上传失败计入丢弃 | 接入侧可按对象键取回且校验和一致 | SRC-M1-SPEC |
 
 ## A3. 业务场景与验收
 
@@ -244,6 +244,8 @@ baselineState: "N/A"
 | BDD-PROBE-19 | REQ-PROBE-05 | RULE-PROBE-07, RULE-PROBE-14 | 异常 | ROLE-OPS | 上报凭据缺失、无效或无上报权限 | 上报批次与上传证据包 | 未认证返回 401、无权限返回 403，凭据不出现在日志与事件中 | 已确认 | 是 |
 | BDD-PROBE-20 | REQ-PROBE-05 | RULE-PROBE-07 | 正常 | ROLE-OPS | 接入侧可用且批次校验通过 | 上报一批证据事件 | 接入侧返回 PERSISTED 与已接收计数，本地记录数与已接收计数一致 | 已确认 | 是 |
 | BDD-PROBE-21 | REQ-PROBE-05 | RULE-PROBE-07 | 边界 | ROLE-OPS | 上报批次超过 5 MB 且接入侧返回 413 | 按 5 MB 上限拆批后重发一次 | 拆批重发成功的部分不计数；拆批后仍超限的批次被丢弃并计入丢失计数与缺口 | 已确认 | 是 |
+| BDD-PROBE-22 | REQ-PROBE-03 | RULE-PROBE-14 | 异常 | ROLE-OPS | 上传证据包时接入侧返回 400 `CHECKSUM_MISMATCH` | 上传证据包 | 该证据包被丢弃并计入丢失计数与缺口，不重试、不自动重建后重传；引用该对象的证据事件不上报（`CONFIRM-M1-24`） | 已确认 | 是 |
+| BDD-PROBE-23 | REQ-PROBE-03 | RULE-PROBE-14 | 边界 | ROLE-OPS | 单个证据包超过 200 MB 且接入侧返回 413 `OBJECT_TOO_LARGE` | 上传证据包 | 该证据包被丢弃并计入丢失计数与缺口，不重试、不重建；引用该对象的证据事件不上报（`CONFIRM-M1-23`） | 已确认 | 是 |
 
 #### <a id="spec-unit-verification-conditions"></a>明细：unit:verification.conditions
 <!-- unit:verification.conditions -->
@@ -262,12 +264,14 @@ baselineState: "N/A"
 | TCOND-PROBE-11 | REQ-PROBE-09 | RULE-PROBE-12, BDD-PROBE-11 | 上报阻塞业务线程 | 业务线程无网络调用 | 业务线程出现网络调用即失败 | 上报线程满时按队列规则丢弃 | 无权限分支 | NFR-PROBE-01 | 是 |
 | TCOND-PROBE-12 | REQ-PROBE-10 | RULE-PROBE-10, BDD-PROBE-12 | 长事务被误判或状态不可收敛 | 超时节点为 UNKNOWN_END，迟到 END 后最新状态为 COMPLETED | 迟到 END 被幂等丢弃或重复成两条节点即失败 | 超时上限小于录制 maxAge，补齐窗口内可更新 | 无权限分支 | NFR-PROBE-04 | 是 |
 | TCOND-PROBE-13 | REQ-PROBE-03 | RULE-PROBE-05, BDD-PROBE-14 | 并发导出让磁盘与 CPU 过载 | 每个采集实例内同时导出数不超过 1 | 同一实例出现两个同时导出即失败 | 第二个导出排队等待前一个结束；集群级上限不在本条件判定范围 | 无权限分支 | NFR-PROBE-02 | 是 |
-| TCOND-PROBE-14 | REQ-PROBE-03 | RULE-PROBE-14, BDD-PROBE-15 | 事件先于对象到达导致证据不可取回 | 对象上传成功后才上报事件引用 | 事件引用未上传对象即失败 | 上传失败时按重试规则处理，超限丢弃证据包并计数 | 无权限分支 | NFR-PROBE-02 | 是 |
+| TCOND-PROBE-14 | REQ-PROBE-03 | RULE-PROBE-14, BDD-PROBE-15 | 事件先于对象到达导致证据不可取回 | 对象上传成功后才上报事件引用 | 事件引用未上传对象即失败 | 上传失败时按重试规则处理；校验和不符或超限丢弃证据包并计入丢失计数与缺口 | 无权限分支 | NFR-PROBE-02 | 是 |
 | TCOND-PROBE-15 | REQ-PROBE-05 | RULE-PROBE-07, BDD-PROBE-16 | 部分成功重复或遗漏 | 成功项不重发，失败项仅按 eventId 重试，acceptedCount 与 rejectedEvents 之和等于本批事件数 | 成功项重发、失败项遗漏或计数不一致即失败 | 重试耗尽后按限额丢弃并计入丢失计数与缺口 | 无权限分支 | NFR-PROBE-04 | 是 |
 | TCOND-PROBE-16 | REQ-PROBE-04 | RULE-PROBE-06, BDD-PROBE-17 | 队列全高优先级时阻塞业务或挤掉故障事件 | 新事件被拒绝并计入丢失计数与缺口，既有故障事件保留，业务线程不阻塞 | 故障事件被挤出、计数缺失或业务线程阻塞即失败 | 队列恢复容量后后续事件正常入队 | 无权限分支 | NFR-PROBE-03 | 是 |
 | TCOND-PROBE-17 | REQ-PROBE-03 | RULE-PROBE-04, BDD-PROBE-18 | JFR 异常拖垮业务 | 业务请求成功率不低于注入前基线且无请求失败，JFR_UNAVAILABLE 计数可读出 | 业务失败或 JFR_UNAVAILABLE 未标注即失败 | 磁盘恢复可写后，后续触发可正常录制并计数 | 无权限分支 | NFR-PROBE-02 | 是 |
 | TCOND-PROBE-18 | REQ-PROBE-05 | RULE-PROBE-07, RULE-PROBE-14, BDD-PROBE-19 | 鉴权失败处理不一致或凭据外泄 | 未认证返回 401、无权限返回 403，日志与事件中无凭据 | 状态码不符或凭据出现在日志与事件即失败 | 凭据有效时批次与证据包上传按正常路径处理 | 未认证与无权限两类状态分别核对 | NFR-PROBE-05 | 是 |
 | TCOND-PROBE-19 | REQ-PROBE-05 | RULE-PROBE-07, BDD-PROBE-21 | 413 拆批重发丢失计数不一致 | 批次超过 5 MB 时按上限拆批后重发一次，拆批重发成功不计数 | 未拆批、自动重试或拆批重发成功仍计数即失败 | 拆批后仍超限的批次丢弃并计入丢失计数与缺口 | 无权限分支 | NFR-PROBE-04 | 是 |
+| TCOND-PROBE-20 | REQ-PROBE-03 | RULE-PROBE-14, BDD-PROBE-22 | 校验和不符被当作可重试，导致重复上传或静默丢弃 | 校验和不符时丢弃该证据包并计入丢失计数与缺口，不重试、不自动重建 | 发生重试、重复上传、未计数，或仍上报引用该对象的证据事件即失败 | 校验通过的证据包上传与事件上报按正常路径处理 | 无权限分支 | NFR-PROBE-04 | 是 |
+| TCOND-PROBE-21 | REQ-PROBE-03 | RULE-PROBE-14, BDD-PROBE-23 | 超限证据包反复重试挤占带宽或丢失计数缺失 | 单个证据包超过 200 MB 时丢弃并计入丢失计数与缺口，不重试、不重建 | 发生重试、重建后重传、未计数，或仍上报引用该对象的证据事件即失败 | 未超限证据包上传按正常路径处理 | 无权限分支 | NFR-PROBE-04 | 是 |
 
 ## A4. 约束、影响与待确认
 
@@ -314,15 +318,15 @@ baselineState: "N/A"
 | Q-PROBE-06 | REQ-PROBE-01 | 中 | 目标环境允许的本地写入目录与权限 | 未提供；进入 G2 前由项目方确认，磁盘不可写时按 RULE-PROBE-04 降级 | 项目方 | 未指定 | 待确认 |
 | Q-PROBE-07 | REQ-PROBE-10 | 中 | 超时上限 10 分钟与长事务业务语义是否冲突 | 未提供，暂用 10 分钟初值；进入 G2 前由项目方确认或改为按操作配置 | 项目方 | 未指定 | 待确认 |
 | Q-PROBE-08 | ERR-PROBE-01 | 中 | 错误码命名空间是否与苍穹统一编码 | 采用本系统自定命名空间，不占用苍穹应用编码前缀；如需统一编码另行确认 | 项目方 | 未指定 | 待确认 |
-| Q-PROBE-09 | CTR-PROBE-01 | 中 | 缺口区间字段与接入侧的字段对齐 | 本 Unit 新增 gapRanges 并写入 CTR-PROBE-01 字段映射；对端 CTR-INGEST-01 字段表登记与接收方式由接入侧单元变更承接，未对齐前接入侧不接收、不展示，缺口区间仅在采集侧可读；G2 前由监控工程维护方与接入侧书面确认 | 监控工程维护方 | 进入 G2 前 | 待确认 |
+| Q-PROBE-09 | CTR-PROBE-01 | 中 | 缺口区间字段与接入侧的字段对齐 | 本 Unit 新增 gapRanges 并写入 CTR-PROBE-01 字段映射；对端 CTR-INGEST-01 字段表登记与接收方式由接入侧单元变更承接；未对齐前缺口区间仅在采集侧可读，接入侧是否接收与展示以 CTR-INGEST-01 字段登记为准；G2 前由监控工程维护方与接入侧书面确认 | 监控工程维护方 | 进入 G2 前 | 待确认 |
 | Q-PROBE-10 | REQ-PROBE-01 | 高 | 目标苍穹版本/补丁、部署形态与 JVM 启动参数 | 未提供；本轮 G1 仅覆盖本地 Docker 合成，范围风险按 EVD-M1-G1-RISK-ACCEPT 接受（批准人项目方、日期 2026-11-24、责任人监控工程维护方、期限 G2 设计评审前、失效条件为目标环境事实变化或进入 G2 设计）；进入 G2 前由项目方确认 | 项目方 | 未指定 | 待确认 |
-| Q-PROBE-11 | NFR-PROBE-08 | 中 | 采集侧审计留痕保留期 30 天是否有客户依据 | 规格初值，客户确认未取得；G1 按 30 天初值可调执行，进入 G2 前由项目方确认或按确认值调整 | 项目方 | 未指定 | 待确认 |
+| Q-PROBE-11 | NFR-PROBE-08 | 中 | 采集侧审计留痕保留期 30 天是否有客户依据 | 规格初值，客户确认未取得；G1 按 30 天初值可调执行，进入 G2 前由项目方确认或按确认值调整 | 项目方 | 进入 G2 前 | 待确认 |
 
 #### <a id="spec-unit-traceability-links"></a>明细：unit:traceability.links
 <!-- unit:traceability.links -->
 | 来源ID@文档版本 | 目标ID@文档版本 | 关系 | 状态 |
 |---|---|---|---|
-| SRC-M1-SPEC@v1 | REQ-PROBE-01@v0.1, OBJ-PROBE-01@v0.1, RULE-PROBE-01@v0.1, BDD-PROBE-01@v0.1, TCOND-PROBE-01@v0.1, REQ-PROBE-02@v0.1, OBJ-PROBE-02@v0.1, RULE-PROBE-02@v0.1, RULE-PROBE-13@v0.1, BDD-PROBE-02@v0.1, TCOND-PROBE-02@v0.1, REQ-PROBE-04@v0.1, OBJ-PROBE-04@v0.1, RULE-PROBE-06@v0.1, BDD-PROBE-05@v0.1, TCOND-PROBE-05@v0.1, REQ-PROBE-05@v0.1, OBJ-PROBE-05@v0.1, RULE-PROBE-07@v0.1, BDD-PROBE-06@v0.1, TCOND-PROBE-06@v0.1, REQ-PROBE-07@v0.1, OBJ-PROBE-07@v0.1, RULE-PROBE-09@v0.1, BDD-PROBE-09@v0.1, TCOND-PROBE-09@v0.1, REQ-PROBE-08@v0.1, OBJ-PROBE-08@v0.1, RULE-PROBE-11@v0.1, BDD-PROBE-10@v0.1, TCOND-PROBE-10@v0.1, REQ-PROBE-09@v0.1, OBJ-PROBE-09@v0.1, RULE-PROBE-12@v0.1, BDD-PROBE-11@v0.1, TCOND-PROBE-11@v0.1, REQ-PROBE-10@v0.1, OBJ-PROBE-10@v0.1, RULE-PROBE-10@v0.1, BDD-PROBE-12@v0.1, TCOND-PROBE-12@v0.1, BDD-PROBE-16@v0.1, BDD-PROBE-17@v0.1, BDD-PROBE-19@v0.1, BDD-PROBE-20@v0.1, BDD-PROBE-21@v0.1, TCOND-PROBE-15@v0.1, TCOND-PROBE-16@v0.1, TCOND-PROBE-18@v0.1, TCOND-PROBE-19@v0.1 | 派生 | 候选 |
+| SRC-M1-SPEC@v1 | REQ-PROBE-01@v0.1, OBJ-PROBE-01@v0.1, RULE-PROBE-01@v0.1, BDD-PROBE-01@v0.1, TCOND-PROBE-01@v0.1, REQ-PROBE-02@v0.1, OBJ-PROBE-02@v0.1, RULE-PROBE-02@v0.1, RULE-PROBE-13@v0.1, BDD-PROBE-02@v0.1, TCOND-PROBE-02@v0.1, REQ-PROBE-04@v0.1, OBJ-PROBE-04@v0.1, RULE-PROBE-06@v0.1, BDD-PROBE-05@v0.1, TCOND-PROBE-05@v0.1, REQ-PROBE-05@v0.1, OBJ-PROBE-05@v0.1, RULE-PROBE-07@v0.1, BDD-PROBE-06@v0.1, TCOND-PROBE-06@v0.1, REQ-PROBE-07@v0.1, OBJ-PROBE-07@v0.1, RULE-PROBE-09@v0.1, BDD-PROBE-09@v0.1, TCOND-PROBE-09@v0.1, REQ-PROBE-08@v0.1, OBJ-PROBE-08@v0.1, RULE-PROBE-11@v0.1, BDD-PROBE-10@v0.1, TCOND-PROBE-10@v0.1, REQ-PROBE-09@v0.1, OBJ-PROBE-09@v0.1, RULE-PROBE-12@v0.1, BDD-PROBE-11@v0.1, TCOND-PROBE-11@v0.1, REQ-PROBE-10@v0.1, OBJ-PROBE-10@v0.1, RULE-PROBE-10@v0.1, BDD-PROBE-12@v0.1, TCOND-PROBE-12@v0.1, BDD-PROBE-16@v0.1, BDD-PROBE-17@v0.1, BDD-PROBE-19@v0.1, BDD-PROBE-20@v0.1, BDD-PROBE-21@v0.1, TCOND-PROBE-15@v0.1, TCOND-PROBE-16@v0.1, TCOND-PROBE-18@v0.1, TCOND-PROBE-19@v0.1, BDD-PROBE-22@v0.1, BDD-PROBE-23@v0.1, TCOND-PROBE-20@v0.1, TCOND-PROBE-21@v0.1 | 派生 | 候选 |
 | SRC-M1-JFR@v1 | REQ-PROBE-03@v0.1, OBJ-PROBE-03@v0.1, RULE-PROBE-04@v0.1, RULE-PROBE-14@v0.1, BDD-PROBE-03@v0.1, TCOND-PROBE-03@v0.1, RULE-PROBE-03@v0.1, RULE-PROBE-05@v0.1, BDD-PROBE-04@v0.1, BDD-PROBE-14@v0.1, TCOND-PROBE-04@v0.1, TCOND-PROBE-13@v0.1, BDD-PROBE-15@v0.1, TCOND-PROBE-14@v0.1, BDD-PROBE-18@v0.1, TCOND-PROBE-17@v0.1 | 派生 | 候选 |
 | SRC-M1-SW@v1 | REQ-PROBE-06@v0.1, OBJ-PROBE-06@v0.1, RULE-PROBE-08@v0.1, BDD-PROBE-07@v0.1, BDD-PROBE-08@v0.1, BDD-PROBE-13@v0.1, TCOND-PROBE-07@v0.1, TCOND-PROBE-08@v0.1 | 派生 | 候选 |
 
@@ -332,7 +336,9 @@ baselineState: "N/A"
 | CHG-M1-PROBE-REQ | RUN-M1-REQ-20261124 | MINOR | N/A | 0.1.0 | 2026-11-24 | 全部分区 | 形成 M1 采集侧需求候选，并按独立质检修正契约断链、状态语义与脱敏口径 | 文档候选，无实现可回滚 | 未确认 |
 | CHG-M1-PROBE-CONFIRM | RUN-M1-CONFIRM-20261124 | MINOR | 0.1.0 | 0.2.0 | 2026-11-24 | unit:requirement.objectives、unit:scenario.bdd、unit:requirement.summary、unit:requirement.clarifications | 按项目方 M1 业务确认清单 18 项答复回填确认字段，并把 JFR 采集范围限定为 JDK 11 及以上 | 候选文档，可回到 0.1.0 候选 | 已确认 |
 | CHG-M1-PROBE-QA2 | RUN-M1-QA2-20261124 | PATCH | 0.2.0 | 0.2.1 | 2026-11-24 | 全部分区 | 按独立质检结论 RUN-M1-QA2-PROBE-20261124 加固：限定 G1 为本地合成、统一跨系统时序、补充队列边界、覆盖与缺口口径、并发作用域、PARTIAL 与磁盘异常、JDK 8 兼容、鉴权可验收行为、限流与追溯一致性 | 候选文档，可回到 0.2.0 候选 | 文档内部一致性修订，未变更已确认业务结论；业务范围变更以项目方书面确认为准 |
+| CHG-M1-PROBE-QA3 | RUN-M1-QA3-REWORK-20261124 | PATCH | 0.2.1 | 0.2.2 | 2026-11-24 | 全部分区 | 按第二轮独立需求质检 findings 加固候选（口径裁决 `CONFIRM-M1-19～21` 与风险接受 `EVD-M1-G1-RISK-ACCEPT`），并重新封存 G1 评审输入 | 候选文档，可回到 0.2.1 候选 | 项目方书面裁决 `CONFIRM-M1-19～21` |
 | CHG-M1-PROBE-QA4 | RUN-M1-QA4-REWORK-20261124 | PATCH | 0.2.2 | 0.2.3 | 2026-11-24 | unit:scenario.bdd、unit:contract.errors、unit:contract.catalog、unit:requirement.nfr、unit:requirement.clarifications、unit:changeHistory | 按第三轮独立质检：项目方确认 `BDD-PROBE-16..21`（`CONFIRM-M1-22`）；`ERR-PROBE-07` 单个证据包超 200 MB 统一为丢弃并计数（`CONFIRM-M1-23`）；采集侧审计保留 30 天标注为规格初值并登记 `Q-PROBE-11`；`Q-PROBE-09` 期限统一为 G2 前 | 候选文档，可回到 0.2.2 候选 | 项目方 2026-11-24 答复（确认 6 个验收场景；200 MB 超限处置取丢弃并计数） |
+| CHG-M1-PROBE-QA5 | RUN-M1-QA5-REWORK-20261124 | PATCH | 0.2.3 | 0.2.4 | 2026-11-24 | unit:contract.errors、unit:contract.catalog、unit:requirement.rules、unit:scenario.bdd、unit:verification.conditions、unit:requirement.clarifications、unit:traceability.links、unit:changeHistory | 按第四轮独立质检 MAJOR `R4-01`：项目方裁决 `ERR-PROBE-06` 校验和不符取丢弃并计数（`CONFIRM-M1-24`），统一错误表、接口目录、规则与说明；补 `BDD-PROBE-22/23` 与 `TCOND-PROBE-20/21` 覆盖 `ERR-PROBE-06/07`；`Q-PROBE-11` 日期统一为进入 G2 前 | 候选文档，可回到 0.2.3 候选 | 项目方 2026-11-24 答复（`ERR-PROBE-06` 取丢弃并计数，并授权另起检查 Run） |
 
 ## A6. 按需分区片段
 
@@ -412,7 +418,7 @@ baselineState: "N/A"
 | Contract ID | 需求ID | Design ID | 类型 | 接口名称 | 接口用途 | 调用方向 | 对接方式 | 数据流向 | 调用方 | 提供方 | 版本/兼容策略 | 认证与授权依据 | 幂等控制 | 异常处理方案 | 超时/重试/限流 | 审计/关联ID | Evidence ID |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | CTR-PROBE-01 | REQ-PROBE-05 | N/A | HTTP | 证据批次上报 | 把证据元数据与对象引用异步送到接入侧 | 出站，采集侧调用接入侧 | HTTPS 与 JSON 批次 | 采集侧到接入侧单向 | PDA-PROBE | PDA-INGEST | v1，新增字段向后兼容 | 已由项目方确认（2026-11-24）：鉴权为 G2 设计输入，Q-PROBE-04 在 G2 设计评审前关闭；G1 只验收未认证 401、无权限 403、凭据不写入日志与事件 | 批次内 eventId 幂等，重复键短路 | 失败退避重试；413 按 5 MB 上限拆批后重发一次，仍超限丢弃并计数 | 连接超时 5 秒、读取超时 45 秒（大于对端单批处理上限 30 秒，见 CTR-INGEST-01），可重试错误最多 3 次，批次限 5 MB；出站并发不超过接入侧并发上限 4，429 与 503 触发全局退避；队列满按 RULE-PROBE-06 丢弃 | eventId 与 batchId | SRC-M1-SPEC |
-| CTR-PROBE-02 | REQ-PROBE-03 | N/A | HTTP | 证据包上传 | 上传脱敏后的 JFR 证据包到接入侧，由接入侧写入对象存储并返回对象键 | 出站，采集侧调用接入侧 | HTTPS 二进制流 | 采集侧到接入侧单向 | PDA-PROBE | PDA-INGEST | v1，对象键与校验和稳定 | 与 CTR-PROBE-01 同一凭据；未认证 401、无权限 403、凭据不写入日志与事件；鉴权已由项目方确认（2026-11-24）为 G2 设计输入，Q-PROBE-04 在 G2 设计评审前关闭 | 对象键由 exportId 决定，重复上传按校验和覆盖判断 | 失败按 RULE-PROBE-07 重试，超限丢弃证据包并计数；无权限返回 403 并停止上传 | 连接超时 5 秒、读取超时 60 秒，可重试错误最多 3 次，单个证据包上限 200 MB；出站并发受 NFR-PROBE-09 约束 | exportId 与对象键 | SRC-M1-SPEC |
+| CTR-PROBE-02 | REQ-PROBE-03 | N/A | HTTP | 证据包上传 | 上传脱敏后的 JFR 证据包到接入侧，由接入侧写入对象存储并返回对象键 | 出站，采集侧调用接入侧 | HTTPS 二进制流 | 采集侧到接入侧单向 | PDA-PROBE | PDA-INGEST | v1，对象键与校验和稳定 | 与 CTR-PROBE-01 同一凭据；未认证 401、无权限 403、凭据不写入日志与事件；鉴权已由项目方确认（2026-11-24）为 G2 设计输入，Q-PROBE-04 在 G2 设计评审前关闭 | 对象键由 exportId 决定，重复上传按校验和覆盖判断 | 失败按 RULE-PROBE-07 重试；校验和不符（400）与超限（413）丢弃证据包并计入丢失计数与缺口，不重试；无权限返回 403 并停止上传 | 连接超时 5 秒、读取超时 60 秒，可重试错误最多 3 次，单个证据包上限 200 MB；出站并发受 NFR-PROBE-09 约束 | exportId 与对象键 | SRC-M1-SPEC |
 
 #### <a id="spec-unit-contract-operations"></a>明细：unit:contract.operations
 <!-- unit:contract.operations -->
@@ -457,7 +463,7 @@ baselineState: "N/A"
 | CTR-PROBE-01 | OP-PROBE-01 | ERR-PROBE-03 | 413 | BATCH_TOO_LARGE | 批次超过 5 MB | 批次过大 | 否（不自动重试；按 5 MB 上限拆批后重发一次） | 按 5 MB 上限拆批后重发一次，拆批重发成功不计数；拆批后仍超限则丢弃并计入丢失计数与缺口 | batchId | SRC-M1-SPEC |
 | CTR-PROBE-01 | OP-PROBE-01 | ERR-PROBE-04 | 429 | OVERLOAD | 接入侧并发或体积超限 | 过载，稍后重试 | 是 | 退避后重发 | batchId | SRC-M1-SPEC |
 | CTR-PROBE-01 | OP-PROBE-01 | ERR-PROBE-05 | 503 | STORAGE_UNAVAILABLE | 存储不可用 | 接入侧暂不可用 | 是 | 本地保留并按退避重试 | batchId | SRC-M1-SPEC |
-| CTR-PROBE-02 | OP-PROBE-02 | ERR-PROBE-06 | 400 | CHECKSUM_MISMATCH | 上传校验和与对象不一致 | 对象校验失败 | 否 | 重新生成证据包后重传 | objectKey | SRC-M1-SPEC |
+| CTR-PROBE-02 | OP-PROBE-02 | ERR-PROBE-06 | 400 | CHECKSUM_MISMATCH | 上传校验和与对象不一致 | 对象校验失败 | 否 | 丢弃该证据包并计入丢失计数与缺口，不重试、不自动重建后重传（`CONFIRM-M1-24`） | objectKey | SRC-M1-SPEC |
 | CTR-PROBE-02 | OP-PROBE-02 | ERR-PROBE-07 | 413 | OBJECT_TOO_LARGE | 单个证据包超过 200 MB | 证据包过大 | 否 | 丢弃并计数 | objectKey | SRC-M1-SPEC |
 | CTR-PROBE-02 | OP-PROBE-02 | ERR-PROBE-08 | 401 | UNAUTHENTICATED | 凭据缺失或无效 | 未认证 | 否 | 停止上传并计数 | objectKey | SRC-M1-SPEC |
 | CTR-PROBE-02 | OP-PROBE-02 | ERR-PROBE-09 | 429 | OVERLOAD | 对象存储限额触发 | 过载，稍后重试 | 是 | 退避后重传 | objectKey | SRC-M1-SPEC |
