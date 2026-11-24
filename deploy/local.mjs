@@ -1,33 +1,14 @@
-import { spawnSync } from 'node:child_process';
 import * as crypto from 'node:crypto';
-import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { composeFile, localDocker, projectName, projectRoot } from './docker.mjs';
+import { readEnvFile, writeEnvFile } from './env-file.mjs';
 
-const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
-const projectName = 'pda-m0';
 const username = process.env.PDA_M0_ADMIN_USER ?? 'admin';
 const password = process.env.PDA_M0_ADMIN_PASSWORD ?? 'admin';
 const agentOptions = '-javaagent:/skywalking/agent/skywalking-agent.jar';
 const ownerTemplate = '{{.Label "com.docker.compose.project.working_dir"}}';
-
-function localDocker() {
-  const result = spawnSync('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 10_000,
-  });
-  const host = result.stdout?.trim();
-  if (result.error || result.status !== 0 || !host?.startsWith('unix:///')) {
-    throw new Error('M0 只允许通过本机 Unix socket 使用 Docker，请检查当前 Docker context');
-  }
-  const env = { ...process.env, DOCKER_HOST: host, DOCKER_CONTEXT: '' };
-  return (args, { envOverrides = {}, ...options } = {}) => spawnSync('docker', ['--host', host, ...args], {
-    cwd: root,
-    env: { ...env, ...envOverrides },
-    ...options,
-  });
-}
+const usersEnvPath = join(projectRoot, '.m0', 'horizon.env');
+const aiEnvPath = join(projectRoot, '.m0', 'ai.env');
 
 function verifyProjectOwner(docker) {
   const current = docker(['ps', '-a', '--filter', `label=com.docker.compose.project=${projectName}`,
@@ -40,7 +21,7 @@ function verifyProjectOwner(docker) {
     throw new Error('无法检查 Docker 项目，请确认本地 Docker 已启动', { cause: current.error });
   }
   const directories = current.stdout === '' ? [] : current.stdout.replace(/\n$/, '').split('\n');
-  if (directories.some((directory) => directory !== root)) {
+  if (directories.some((directory) => directory !== projectRoot)) {
     throw new Error(`本 Docker 环境已由其他目录启动 ${projectName}，不会覆盖现有容器`);
   }
 }
@@ -62,10 +43,13 @@ function main() {
   const docker = localDocker();
   verifyProjectOwner(docker);
   const users = [{ username, passwordHash: passwordHash(password), roles: ['admin'] }];
-  const composeArgs = ['compose', '--project-name', projectName, '--file', join(root, 'compose.yaml'),
+  const usersEnv = { PDA_M0_HORIZON_USERS: JSON.stringify(users) };
+  // 落盘供配置台重启 Horizon 时复用，避免重建后丢失管理员账号
+  writeEnvFile(usersEnvPath, usersEnv);
+  const composeArgs = ['compose', '--project-name', projectName, '--file', composeFile,
     'up', '-d', '--build', '--wait', '--wait-timeout', '180'];
   const result = docker(composeArgs, {
-    envOverrides: { PDA_M0_HORIZON_USERS: JSON.stringify(users), PDA_M0_AGENT_OPTIONS: agentOptions },
+    envOverrides: { ...readEnvFile(aiEnvPath), ...usersEnv, PDA_M0_AGENT_OPTIONS: agentOptions },
     stdio: 'inherit',
   });
   if (result.error) {
@@ -73,6 +57,7 @@ function main() {
   }
   if (result.status === 0) {
     process.stdout.write(`Horizon: http://127.0.0.1:18081，管理员 ${username}（默认口令 admin，可用 PDA_M0_ADMIN_USER / PDA_M0_ADMIN_PASSWORD 覆盖）\n`);
+    process.stdout.write(`配置台: node deploy/console.mjs 后打开 http://127.0.0.1:18082（配置 AI 助手的模型提供方与密钥）\n`);
   }
   process.exitCode = result.status ?? 1;
 }

@@ -71,6 +71,12 @@ services:
       HORIZON_MCP_ENABLED: "false"
       HORIZON_TRUSTED_LINK_DOMAINS: '[]'
       HORIZON_AUTH_LOCAL_USERS: ${PDA_M0_HORIZON_USERS:-[]}
+      # AI 助手：Horizon 只认环境变量，没有配置菜单；由配置台写入 .m0/ai.env 后注入
+      HORIZON_AI_ENABLED: ${PDA_M0_AI_ENABLED:-false}
+      HORIZON_AI_PROVIDER: ${PDA_M0_AI_PROVIDER:-openai-compatible}
+      HORIZON_AI_MODEL: ${PDA_M0_AI_MODEL:-}
+      HORIZON_AI_BASE_URL: ${PDA_M0_AI_BASE_URL:-}
+      HORIZON_AI_API_KEY: ${PDA_M0_AI_API_KEY:-}
     ports:
       - "127.0.0.1:18081:8081"
     healthcheck:

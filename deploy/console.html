@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>苍穹性能诊断平台 · 配置台</title>
+  <link rel="stylesheet" href="/console.css">
+</head>
+<body>
+  <form id="login-view" class="login" hidden>
+    <h1>配置台</h1>
+    <p class="hint">使用 Horizon 管理员账号登录，仅本机可访问。</p>
+    <label class="field">用户名
+      <input name="username" autocomplete="username" required>
+    </label>
+    <label class="field">口令
+      <input name="password" type="password" autocomplete="current-password" required>
+    </label>
+    <button type="submit" class="primary">登录</button>
+    <p class="error" id="login-error" role="alert"></p>
+  </form>
+
+  <div id="app-view" class="app" hidden>
+    <aside class="sidebar">
+      <div class="brand">配置台</div>
+      <nav id="nav">
+        <button type="button" class="nav-item active" data-view="ai">AI 助手</button>
+        <button type="button" class="nav-item" data-view="services">运行状态</button>
+      </nav>
+      <div class="account">
+        <span id="account-name"></span>
+        <button type="button" id="logout">退出</button>
+      </div>
+    </aside>
+
+    <main>
+      <section id="view-ai" class="view">
+        <h2>AI 助手</h2>
+        <p class="hint">
+          Horizon 1.1.0 的 AI 助手没有内置设置页，只读取环境变量。此处的配置保存在本机
+          <code>.m0/ai.env</code>，保存后自动重建 Horizon 容器生效。
+        </p>
+        <form id="ai-form">
+          <label class="field">模型提供方
+            <select name="provider">
+              <option value="openai-compatible">OpenAI 兼容接口</option>
+              <option value="bedrock">Amazon Bedrock</option>
+            </select>
+          </label>
+          <label class="field">模型名称
+            <input name="model" placeholder="例如 deepseek-chat、qwen-max、claude-sonnet-5-5" required>
+          </label>
+          <label class="field" data-provider="openai-compatible">接口地址
+            <input name="baseUrl" placeholder="例如 https://api.deepseek.com/v1">
+          </label>
+          <label class="field" data-provider="bedrock">区域
+            <input name="region" placeholder="例如 us-east-1，留空则取 AWS_REGION">
+          </label>
+          <label class="field">API 密钥
+            <input name="apiKey" type="password" autocomplete="off" placeholder="留空表示沿用已保存的密钥">
+            <span class="badge" id="key-badge" hidden>已保存密钥</span>
+          </label>
+          <label class="field checkbox">
+            <input name="enabled" type="checkbox">
+            启用 AI 助手
+          </label>
+          <div class="actions">
+            <button type="submit" class="primary">保存并重启 Horizon</button>
+            <span class="status" id="ai-status" role="status"></span>
+          </div>
+        </form>
+      </section>
+
+      <section id="view-services" class="view" hidden>
+        <h2>运行状态</h2>
+        <p class="hint">本地 Docker 中各容器的当前状态。</p>
+        <button type="button" id="refresh-services">刷新</button>
+        <table>
+          <thead><tr><th>服务</th><th>状态</th><th>健康检查</th></tr></thead>
+          <tbody id="services-body"></tbody>
+        </table>
+        <p class="status" id="services-status" role="status"></p>
+      </section>
+    </main>
+  </div>
+
+  <script src="/console.js"></script>
+</body>
+</html>
