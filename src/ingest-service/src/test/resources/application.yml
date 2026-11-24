@@ -1,0 +1,28 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:ingest;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  sql:
+    init:
+      mode: always
+
+pda:
+  ingest:
+    object-dir: target/test-objects
+    collector-token: test-collector-token
+    ops-token: test-ops-token
+    retention-ms: 604800000
+    cleanup-interval-ms: 3600000
+    stuck-scan-interval-ms: 3600000
+    received-timeout-ms: 300000
+    idempotent-wait-ms: 100
+    max-batch-bytes: 1048576
+    max-object-bytes: 2048
+    max-concurrent-batches: 4
+    query-timeout-ms: 10000
+
+logging:
+  level:
+    org.springframework.jdbc: warn

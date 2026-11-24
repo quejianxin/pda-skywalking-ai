@@ -1,0 +1,49 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ingest-service
+  datasource:
+    url: ${PDA_INGEST_DB_URL:jdbc:postgresql://localhost:5432/pda_ingest}
+    username: ${PDA_INGEST_DB_USERNAME:pda_ingest}
+    password: ${PDA_INGEST_DB_PASSWORD:}
+  sql:
+    init:
+      mode: always
+  mvc:
+    formcontent:
+      # 对象上传按原始字节流处理，禁止 Spring 解析 PUT 请求体为表单参数
+      filter:
+        enabled: false
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: false
+
+pda:
+  ingest:
+    # 本地对象目录，证据包按对象键存放
+    object-dir: ${PDA_INGEST_OBJECT_DIR:./data/objects}
+    # 上报与查询令牌只从环境变量读取，不写入代码与日志
+    collector-token: ${PDA_INGEST_COLLECTOR_TOKEN:}
+    ops-token: ${PDA_INGEST_OPS_TOKEN:}
+    # 留存期初值 7 天
+    retention-ms: ${PDA_INGEST_RETENTION_MS:604800000}
+    # 清理周期初值 1 小时
+    cleanup-interval-ms: ${PDA_INGEST_CLEANUP_INTERVAL_MS:3600000}
+    # 滞留补偿扫描周期初值 1 分钟
+    stuck-scan-interval-ms: ${PDA_INGEST_STUCK_SCAN_INTERVAL_MS:60000}
+    # RECEIVED 超过 5 分钟未完成由滞留扫描置 REJECTED
+    received-timeout-ms: ${PDA_INGEST_RECEIVED_TIMEOUT_MS:300000}
+    # 同 batchId 重发时等待首次处理完成的上限
+    idempotent-wait-ms: ${PDA_INGEST_IDEMPOTENT_WAIT_MS:5000}
+    # 批次体积上限 5 MB
+    max-batch-bytes: ${PDA_INGEST_MAX_BATCH_BYTES:5242880}
+    # 单个对象上限 200 MB
+    max-object-bytes: ${PDA_INGEST_MAX_OBJECT_BYTES:209715200}
+    # 单实例并发处理批次数上限
+    max-concurrent-batches: ${PDA_INGEST_MAX_CONCURRENT_BATCHES:4}
+    # 查询硬超时
+    query-timeout-ms: ${PDA_INGEST_QUERY_TIMEOUT_MS:10000}
+    # 单批处理上限 30 秒，超限返回 503 且批次保持 RECEIVED
+    max-processing-ms: ${PDA_INGEST_MAX_PROCESSING_MS:30000}

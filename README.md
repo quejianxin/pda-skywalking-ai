@@ -30,20 +30,22 @@ node deploy/local.mjs
 
 在 Horizon 打开 **Trace inspect → Trace ID**，填写刚获得的 ID 后点 **Run query**。展开结果可查看两个模拟服务、HTTP 调用和 JDBC Span。
 
-## 配置台与 AI 助手
+## AI 助手设置
 
-Horizon 1.1.0 的「AI 助手」面板没有内置设置页，模型提供方与 API 密钥只能通过环境变量配置。本工程自带本机配置台：
+本工程使用的 Horizon 镜像自带设置页。用管理员账号登录 [Horizon](http://127.0.0.1:18081)，打开 **管理 → AI 助手**（英文界面为 **Admin → AI assistant**），选择提供方、填写模型与接口地址（Bedrock 填区域）和 API 密钥后保存：
+
+- 保存立即生效，无需重建容器；配置写入 `pda-m0_horizon-data` 卷中的 `/data/ai-settings.json`（权限 `0600`）。
+- 密钥保存后不再回显；目标未变时留空表示沿用，勾选“保存时删除已存密钥”才会清除。
+- 接口地址和 Bedrock 区域必须落在部署方批准的名单内：启动时设置 `PDA_M0_AI_ALLOWED_BASE_URLS`、`PDA_M0_AI_ALLOWED_BEDROCK_REGIONS`。名单为空时页面可以打开但保存会被拒绝，修改名单后需重建 Horizon 容器（重新执行 `node deploy/local.mjs`）。
+- 旧 `.m0/ai.env` 中的密钥不会被自动迁移；需要时在设置页重新填写一次。
+
+配置台仍可用，但只查看容器状态，不再保存密钥：
 
 ```bash
 node deploy/console.mjs
 ```
 
-打开 [配置台](http://127.0.0.1:18082)，用 Horizon 管理员账号登录（默认 `admin` / `admin`），在「AI 助手」菜单填写模型提供方、模型名称、接口地址与 API 密钥后保存。配置写入 `.m0/ai.env`（权限 0600，已被 Git 忽略），保存时自动重建 Horizon 容器，约 10–60 秒生效；「运行状态」菜单可查看各容器健康状况。
-
-- 模型提供方支持 OpenAI 兼容接口（OpenAI、DeepSeek、通义等，填写 `baseUrl`）与 Amazon Bedrock（填写区域）。
-- API 密钥保存后不再回显，表单留空表示沿用已保存的密钥。
-- 配置台只绑定 `127.0.0.1`，写入操作必须使用 Horizon 管理员账号；密钥不写入日志，也不进入 Git。
-- 重新执行 `node deploy/local.mjs` 会保留已保存的 AI 配置。
+打开 [配置台](http://127.0.0.1:18082)，用 Horizon 管理员账号登录。
 
 ## 可重复验收
 

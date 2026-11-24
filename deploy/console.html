@@ -36,39 +36,7 @@
     <main>
       <section id="view-ai" class="view">
         <h2>AI 助手</h2>
-        <p class="hint">
-          Horizon 1.1.0 的 AI 助手没有内置设置页，只读取环境变量。此处的配置保存在本机
-          <code>.m0/ai.env</code>，保存后自动重建 Horizon 容器生效。
-        </p>
-        <form id="ai-form">
-          <label class="field">模型提供方
-            <select name="provider">
-              <option value="openai-compatible">OpenAI 兼容接口</option>
-              <option value="bedrock">Amazon Bedrock</option>
-            </select>
-          </label>
-          <label class="field">模型名称
-            <input name="model" placeholder="例如 deepseek-chat、qwen-max、claude-sonnet-5-5" required>
-          </label>
-          <label class="field" data-provider="openai-compatible">接口地址
-            <input name="baseUrl" placeholder="例如 https://api.deepseek.com/v1">
-          </label>
-          <label class="field" data-provider="bedrock">区域
-            <input name="region" placeholder="例如 us-east-1，留空则取 AWS_REGION">
-          </label>
-          <label class="field">API 密钥
-            <input name="apiKey" type="password" autocomplete="off" placeholder="留空表示沿用已保存的密钥">
-            <span class="badge" id="key-badge" hidden>已保存密钥</span>
-          </label>
-          <label class="field checkbox">
-            <input name="enabled" type="checkbox">
-            启用 AI 助手
-          </label>
-          <div class="actions">
-            <button type="submit" class="primary">保存并重启 Horizon</button>
-            <span class="status" id="ai-status" role="status"></span>
-          </div>
-        </form>
+        <p class="hint">模型、地址与 API 密钥请在 Horizon「管理 → AI 助手」中配置。配置台不再保存或读取密钥。</p>
       </section>
 
       <section id="view-services" class="view" hidden>

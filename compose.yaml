@@ -60,7 +60,8 @@ services:
       retries: 24
 
   horizon:
-    image: apache/skywalking-ui:horizon-1.1.0@sha256:9ff809469aa1343ce35a016079e18524ea62c580b8c1e2d719b1505e54b8c35e
+    image: ${PDA_HORIZON_IMAGE:-pda-horizon-ui:local}
+    pull_policy: never
     depends_on:
       oap:
         condition: service_healthy
@@ -71,12 +72,12 @@ services:
       HORIZON_MCP_ENABLED: "false"
       HORIZON_TRUSTED_LINK_DOMAINS: '[]'
       HORIZON_AUTH_LOCAL_USERS: ${PDA_M0_HORIZON_USERS:-[]}
-      # AI 助手：Horizon 只认环境变量，没有配置菜单；由配置台写入 .m0/ai.env 后注入
-      HORIZON_AI_ENABLED: ${PDA_M0_AI_ENABLED:-false}
-      HORIZON_AI_PROVIDER: ${PDA_M0_AI_PROVIDER:-openai-compatible}
-      HORIZON_AI_MODEL: ${PDA_M0_AI_MODEL:-}
-      HORIZON_AI_BASE_URL: ${PDA_M0_AI_BASE_URL:-}
-      HORIZON_AI_API_KEY: ${PDA_M0_AI_API_KEY:-}
+      # 管理页写入的 AI 设置（含密钥）保存在持久卷；地址和区域只能取部署方批准的名单。
+      HORIZON_AI_SETTINGS_FILE: /data/ai-settings.json
+      HORIZON_AI_ALLOWED_BASE_URLS: ${PDA_M0_AI_ALLOWED_BASE_URLS:-}
+      HORIZON_AI_ALLOWED_BEDROCK_REGIONS: ${PDA_M0_AI_ALLOWED_BEDROCK_REGIONS:-}
+    volumes:
+      - horizon-data:/data
     ports:
       - "127.0.0.1:18081:8081"
     healthcheck:
@@ -129,9 +130,55 @@ services:
     ports:
       - "127.0.0.1:18080:8080"
 
+  ingest-db:
+    image: postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    environment:
+      POSTGRES_USER: pda_ingest
+      POSTGRES_DB: pda_ingest
+      POSTGRES_PASSWORD: ${PDA_INGEST_DB_PASSWORD:?需要 PDA_INGEST_DB_PASSWORD，请用 node deploy/local.mjs 启动}
+    volumes:
+      - ingest-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, pda_ingest, -d, pda_ingest]
+      interval: 3s
+      timeout: 4s
+      retries: 15
+
+  ingest:
+    image: pda-m1-ingest:local
+    pull_policy: never
+    build:
+      context: ./src/ingest-service
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      ingest-db:
+        condition: service_healthy
+    environment:
+      PDA_INGEST_DB_URL: jdbc:postgresql://ingest-db:5432/pda_ingest
+      PDA_INGEST_DB_USERNAME: pda_ingest
+      PDA_INGEST_DB_PASSWORD: ${PDA_INGEST_DB_PASSWORD:?需要 PDA_INGEST_DB_PASSWORD，请用 node deploy/local.mjs 启动}
+      PDA_INGEST_COLLECTOR_TOKEN: ${PDA_INGEST_COLLECTOR_TOKEN:?需要 PDA_INGEST_COLLECTOR_TOKEN，请用 node deploy/local.mjs 启动}
+      PDA_INGEST_OPS_TOKEN: ${PDA_INGEST_OPS_TOKEN:?需要 PDA_INGEST_OPS_TOKEN，请用 node deploy/local.mjs 启动}
+      JAVA_OPTS: -Xms64m -Xmx256m
+    ports:
+      - "127.0.0.1:18083:8080"
+    volumes:
+      - ingest-objects:/data/objects
+    healthcheck:
+      test: [CMD, bash, -c, 'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /health HTTP/1.0\r\n\r\n" >&3; grep -q " 200 " <&3']
+      start_period: 20s
+      interval: 5s
+      timeout: 4s
+      retries: 15
+
 networks:
   fixture-data:
     internal: true
 
 volumes:
   observability:
+  horizon-data:
+  ingest-data:
+  ingest-objects:

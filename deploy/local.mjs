@@ -2,13 +2,13 @@ import * as crypto from 'node:crypto';
 import { join } from 'node:path';
 import { composeFile, localDocker, projectName, projectRoot } from './docker.mjs';
 import { readEnvFile, writeEnvFile } from './env-file.mjs';
+import { loadIngestEnv } from './ingest-env.mjs';
 
 const username = process.env.PDA_M0_ADMIN_USER ?? 'admin';
 const password = process.env.PDA_M0_ADMIN_PASSWORD ?? 'admin';
 const agentOptions = '-javaagent:/skywalking/agent/skywalking-agent.jar';
 const ownerTemplate = '{{.Label "com.docker.compose.project.working_dir"}}';
 const usersEnvPath = join(projectRoot, '.m0', 'horizon.env');
-const aiEnvPath = join(projectRoot, '.m0', 'ai.env');
 
 function verifyProjectOwner(docker) {
   const current = docker(['ps', '-a', '--filter', `label=com.docker.compose.project=${projectName}`,
@@ -36,28 +36,58 @@ function passwordHash(password) {
   return `$argon2id$v=19$m=${memory},t=${passes},p=${parallelism}$${encode(nonce)}$${encode(hash)}`;
 }
 
+function loadHorizonUsers() {
+  const existing = readEnvFile(usersEnvPath);
+  const users = resolveUsers(existing);
+  // 出站名单只在进程启动时读取：优先当前环境，其次沿用上次保存的值。
+  const env = {
+    PDA_M0_HORIZON_USERS: users,
+    PDA_M0_AI_ALLOWED_BASE_URLS: process.env.PDA_M0_AI_ALLOWED_BASE_URLS
+      ?? existing.PDA_M0_AI_ALLOWED_BASE_URLS ?? '',
+    PDA_M0_AI_ALLOWED_BEDROCK_REGIONS: process.env.PDA_M0_AI_ALLOWED_BEDROCK_REGIONS
+      ?? existing.PDA_M0_AI_ALLOWED_BEDROCK_REGIONS ?? '',
+  };
+  writeEnvFile(usersEnvPath, env);
+  return env;
+}
+
+function resolveUsers(existing) {
+  if (existing.PDA_M0_HORIZON_USERS && process.env.PDA_M0_ADMIN_PASSWORD === undefined) {
+    if (process.env.PDA_M0_ADMIN_USER !== undefined) {
+      throw new Error('更换管理员账号时也必须设置 PDA_M0_ADMIN_PASSWORD');
+    }
+    return existing.PDA_M0_HORIZON_USERS;
+  }
+  return JSON.stringify([{ username, passwordHash: passwordHash(password), roles: ['admin'] }]);
+}
+
 function main() {
   if (typeof crypto.argon2Sync !== 'function') {
     throw new Error(`需要 Node.js 24.7 或更新版本，当前为 ${process.version}`);
   }
   const docker = localDocker();
   verifyProjectOwner(docker);
-  const users = [{ username, passwordHash: passwordHash(password), roles: ['admin'] }];
-  const usersEnv = { PDA_M0_HORIZON_USERS: JSON.stringify(users) };
-  // 落盘供配置台重启 Horizon 时复用，避免重建后丢失管理员账号
-  writeEnvFile(usersEnvPath, usersEnv);
+  const usersEnv = loadHorizonUsers();
   const composeArgs = ['compose', '--project-name', projectName, '--file', composeFile,
     'up', '-d', '--build', '--wait', '--wait-timeout', '180'];
   const result = docker(composeArgs, {
-    envOverrides: { ...readEnvFile(aiEnvPath), ...usersEnv, PDA_M0_AGENT_OPTIONS: agentOptions },
+    envOverrides: {
+      ...usersEnv,
+      ...loadIngestEnv(),
+      PDA_M0_AGENT_OPTIONS: agentOptions,
+    },
     stdio: 'inherit',
   });
   if (result.error) {
     throw result.error;
   }
   if (result.status === 0) {
-    process.stdout.write(`Horizon: http://127.0.0.1:18081，管理员 ${username}（默认口令 admin，可用 PDA_M0_ADMIN_USER / PDA_M0_ADMIN_PASSWORD 覆盖）\n`);
-    process.stdout.write(`配置台: node deploy/console.mjs 后打开 http://127.0.0.1:18082（配置 AI 助手的模型提供方与密钥）\n`);
+    process.stdout.write('Horizon: http://127.0.0.1:18081，使用本机管理员账号登录；AI 入口在“管理 → AI 助手”。\n');
+    if (!usersEnv.PDA_M0_AI_ALLOWED_BASE_URLS) {
+      process.stdout.write('提示：未设置 PDA_M0_AI_ALLOWED_BASE_URLS，AI 管理页可以查看但无法保存模型地址。\n');
+    }
+    process.stdout.write('配置台: node deploy/console.mjs 后打开 http://127.0.0.1:18082（查看本机容器状态）。\n');
+    process.stdout.write(`证据接入: http://127.0.0.1:18083/health；上报与查询令牌见 .m0/ingest.env（权限 0600）\n`);
   }
   process.exitCode = result.status ?? 1;
 }

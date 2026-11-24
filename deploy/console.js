@@ -1,9 +1,6 @@
 const loginView = document.getElementById('login-view');
 const appView = document.getElementById('app-view');
 const loginError = document.getElementById('login-error');
-const aiForm = document.getElementById('ai-form');
-const aiStatus = document.getElementById('ai-status');
-const keyBadge = document.getElementById('key-badge');
 const servicesBody = document.getElementById('services-body');
 const servicesStatus = document.getElementById('services-status');
 
@@ -21,7 +18,12 @@ async function api(path, options = {}) {
   return payload;
 }
 
+let servicesRevision = 0;
+
 function showLogin() {
+  servicesRevision++;
+  servicesBody.replaceChildren();
+  servicesStatus.textContent = '';
   appView.hidden = true;
   loginView.hidden = false;
 }
@@ -30,7 +32,7 @@ function showApp(username) {
   document.getElementById('account-name').textContent = username;
   loginView.hidden = true;
   appView.hidden = false;
-  loadAiConfig();
+  if (!document.getElementById('view-services').hidden) void loadServices();
 }
 
 async function boot() {
@@ -79,80 +81,12 @@ document.getElementById('nav').addEventListener('click', (event) => {
   }
 });
 
-function applyProviderVisibility() {
-  const provider = aiForm.elements.provider.value;
-  for (const field of aiForm.querySelectorAll('[data-provider]')) {
-    field.hidden = field.dataset.provider !== provider;
-  }
-}
-
-async function loadAiConfig() {
-  try {
-    const config = await api('/api/ai-config');
-    aiForm.elements.provider.value = config.provider;
-    aiForm.elements.model.value = config.model;
-    aiForm.elements.baseUrl.value = config.baseUrl;
-    aiForm.elements.region.value = config.region;
-    aiForm.elements.apiKey.value = '';
-    aiForm.elements.enabled.checked = config.enabled;
-    keyBadge.hidden = !config.hasApiKey;
-    applyProviderVisibility();
-    if (!config.hasApiKey) {
-      aiStatus.textContent = '尚未保存 API 密钥';
-      aiStatus.className = 'status';
-    }
-  } catch (error) {
-    if (error.status === 401) {
-      showLogin();
-      return;
-    }
-    aiStatus.textContent = error.message;
-    aiStatus.className = 'status error';
-  }
-}
-
-aiForm.elements.provider.addEventListener('change', applyProviderVisibility);
-
-aiForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const submit = aiForm.querySelector('button[type="submit"]');
-  submit.disabled = true;
-  aiStatus.textContent = '正在保存并重启 Horizon，约需 10–60 秒…';
-  aiStatus.className = 'status';
-  try {
-    const config = await api('/api/ai-config', {
-      method: 'PUT',
-      body: JSON.stringify({
-        provider: aiForm.elements.provider.value,
-        model: aiForm.elements.model.value,
-        baseUrl: aiForm.elements.baseUrl.value,
-        region: aiForm.elements.region.value,
-        apiKey: aiForm.elements.apiKey.value,
-        enabled: aiForm.elements.enabled.checked,
-      }),
-    });
-    aiForm.elements.apiKey.value = '';
-    keyBadge.hidden = !config.hasApiKey;
-    aiStatus.textContent = config.enabled
-      ? '已保存，Horizon 已重启；打开 Horizon 的「AI 助手」即可使用。'
-      : '已保存，AI 助手保持关闭。';
-    aiStatus.className = 'status ok';
-  } catch (error) {
-    if (error.status === 401) {
-      showLogin();
-      return;
-    }
-    aiStatus.textContent = error.message;
-    aiStatus.className = 'status error';
-  } finally {
-    submit.disabled = false;
-  }
-});
-
 async function loadServices() {
+  const revision = ++servicesRevision;
   servicesStatus.textContent = '';
   try {
     const rows = await api('/api/services');
+    if (revision !== servicesRevision) return;
     servicesBody.replaceChildren(...rows.map((row) => {
       const tr = document.createElement('tr');
       for (const value of [row.service, row.state, row.health || '—']) {
@@ -163,6 +97,7 @@ async function loadServices() {
       return tr;
     }));
   } catch (error) {
+    if (revision !== servicesRevision) return;
     if (error.status === 401) {
       showLogin();
       return;
