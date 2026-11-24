@@ -1,0 +1,131 @@
+name: pda-m0
+
+x-fixture-env: &fixture-env
+  JAVA_TOOL_OPTIONS: ${PDA_M0_AGENT_OPTIONS--javaagent:/skywalking/agent/skywalking-agent.jar}
+  CATALINA_OPTS: -Xms64m -Xmx256m -Dskywalking.trace.ignore_path=/health
+  SW_AGENT_COLLECTOR_BACKEND_SERVICES: oap:11800
+  SW_AGENT_SAMPLE: "-1"
+  SW_AGENT_ASYNC_PROFILER_ACTIVE: "false"
+  SW_JDBC_TRACE_SQL_PARAMETERS: "false"
+
+x-fixture: &fixture
+  image: pda-m0-fixture:local
+  pull_policy: never
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  healthcheck:
+    test: [CMD, curl, -fsS, --max-time, "3", "http://127.0.0.1:8080/health"]
+    interval: 3s
+    timeout: 4s
+    retries: 15
+
+services:
+  banyandb:
+    image: apache/skywalking-banyandb:0.11.2@sha256:d49b8e1671ea987ffff58b23ffc0e527a12e3b2a0406e17eb5038fe7cb111cd7
+    command:
+      - standalone
+      - --schema-server-root-path=/data
+      - --measure-root-path=/data
+      - --stream-root-path=/data
+      - --trace-root-path=/data
+      - --property-root-path=/data
+    volumes:
+      - observability:/data
+    healthcheck:
+      test: [CMD, wget, -q, -T, "3", -O, /dev/null, "http://127.0.0.1:17913/api/healthz"]
+      interval: 3s
+      timeout: 4s
+      retries: 15
+
+  oap:
+    image: apache/skywalking-oap-server:11.1.0-java17@sha256:517b99b7db9649c3df9812137804820d159d88a6b6e6e9c12d086e8ee340b543
+    depends_on:
+      banyandb:
+        condition: service_healthy
+    environment:
+      JAVA_OPTS: -Xms512m -Xmx1536m
+      SW_STORAGE: banyandb
+      SW_STORAGE_BANYANDB_TARGETS: banyandb:17912
+      SW_HEALTH_CHECKER: default
+      SW_TELEMETRY: prometheus
+      SW_RECEIVER_PROFILE: default
+    ports:
+      - "127.0.0.1:12800:12800"
+    healthcheck:
+      test: [CMD, curl, -fsS, --max-time, "3", "http://127.0.0.1:12800/healthcheck"]
+      start_period: 30s
+      interval: 5s
+      timeout: 4s
+      retries: 24
+
+  horizon:
+    image: apache/skywalking-ui:horizon-1.1.0@sha256:9ff809469aa1343ce35a016079e18524ea62c580b8c1e2d719b1505e54b8c35e
+    depends_on:
+      oap:
+        condition: service_healthy
+    environment:
+      HORIZON_OAP_QUERY_URL: http://oap:12800
+      HORIZON_OAP_ADMIN_URL: http://oap:17128
+      HORIZON_TEMPLATES_MODE: readonly
+      HORIZON_MCP_ENABLED: "false"
+      HORIZON_TRUSTED_LINK_DOMAINS: '[]'
+      HORIZON_AUTH_LOCAL_USERS: ${PDA_M0_HORIZON_USERS:-[]}
+    ports:
+      - "127.0.0.1:18081:8081"
+    healthcheck:
+      test: [CMD, wget, -q, -T, "3", -O, /dev/null, "http://127.0.0.1:8081/api/health"]
+      interval: 3s
+      timeout: 4s
+      retries: 15
+
+  fixture-db:
+    image: postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    environment:
+      POSTGRES_USER: pda_demo
+      POSTGRES_DB: pda_demo
+      POSTGRES_HOST_AUTH_METHOD: trust
+    networks: [fixture-data]
+    tmpfs:
+      - /var/lib/postgresql/data:size=256m
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, pda_demo, -d, pda_demo]
+      interval: 3s
+      timeout: 4s
+      retries: 15
+
+  mservice:
+    <<: *fixture
+    build: ./tests/m0-fixture
+    depends_on:
+      oap:
+        condition: service_healthy
+      fixture-db:
+        condition: service_healthy
+    environment:
+      <<: *fixture-env
+      SW_AGENT_NAME: pda-m0-mservice
+      PDA_M0_ROLE: mservice
+      PDA_M0_DB_URL: jdbc:postgresql://fixture-db:5432/pda_demo
+      PDA_M0_DB_USER: pda_demo
+    networks: [default, fixture-data]
+
+  webservice:
+    <<: *fixture
+    depends_on:
+      mservice:
+        condition: service_healthy
+    environment:
+      <<: *fixture-env
+      SW_AGENT_NAME: pda-m0-webservice
+      PDA_M0_ROLE: webservice
+      PDA_M0_M_SERVICE: http://mservice:8080/internal/audit
+    ports:
+      - "127.0.0.1:18080:8080"
+
+networks:
+  fixture-data:
+    internal: true
+
+volumes:
+  observability:
