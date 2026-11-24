@@ -31,7 +31,20 @@
 | 助手界面 | PASS | `/ai` 页面显示新建会话与保存历史开关 |
 | 真实链路 | PASS | 经本机 OAP 查到合成 Trace `7901bcc153f6430aaf38b52f3be999d6.41.17955200940510259` 的两段调用 |
 
+### Anthropic 提供方与中文界面（2026-11-24 追加）
+
+镜像固定为 Horizon 提交 `59a515519220d854a1ca1f6bec1961040c1b7758`（新增 `anthropic` 提供方、`source` 三态与中文文案）。完整脚本在端口 28081 的隔离容器上复跑：管理菜单、输入校验、保存且不回显、热生效、助手界面、只读与未授权权限、经本机 OAP 渲染同一合成链路、配置台登录与退登全部 PASS；容器重启后配置保留、显式删除密钥立即生效。本次链路 Trace ID 为 `6e69a81ce80344928c7368d3cdcf4496.43.17955227293300013`。
+
+| 验收项 | 结果 | 观察到的证据 |
+| --- | --- | --- |
+| 中文界面 | PASS | 设置文件不存在时页面显示“尚未保存”，不再误报“已在当前页面保存”；提供方下拉包含 `anthropic` |
+| Anthropic 留空地址 | PASS | 选择 `anthropic`、模型 `claude-sonnet-4-5`、地址留空保存返回 200，`baseUrl` 为空且 `ready: true` |
+| DeepSeek 端点放行 | PASS | 在批准名单含 `https://api.deepseek.com` 的隔离容器中，保存 `openai-compatible` + `deepseek-chat` + 该地址返回 200，`source` 由 `unset` 变为 `settings-file` |
+| 未批准端点 | PASS | 名单外的地址仍返回 400，页面显示部署方批准提示 |
+
 `NOT_RUN`：真实模型供应商的连通性、回答质量、计费与限流；多实例共享设置文件；生产 TLS 与反向代理。
+
+排查记录：多套验收栈并行时，BanyanDB 曾返回 `RESOURCE_EXHAUSTED: query memory pool exhausted`，导致新 Trace 查询为空而旧 Trace 可查；停止克隆验收栈与旧验收栈后，同一新 Trace 查询恢复为 1 条。这是本机资源压力，不是代码缺陷，但说明本机并行栈数量会影响查询可用性。
 
 ## 请求延迟对照
 

@@ -24,11 +24,11 @@ Horizon 来自独立仓库，先构建镜像：
 node deploy/horizon-source.mjs
 ```
 
-该脚本把公开仓库克隆到 `.m0/horizon-source` 并构建 `pda-horizon-ui:local`，默认跟随带 AI 设置页的 `feature/pda-ai-settings` 分支；生产或复现时用 `PDA_HORIZON_REF=<提交号>` 固定版本（已验证提交 `23bacc0d2b58f7ff1224dae4511f0382da16b2e2`），脚本会打印实际提交号。也可以手动完成同样的步骤：
+该脚本把公开仓库克隆到 `.m0/horizon-source` 并构建 `pda-horizon-ui:local`，默认跟随带 AI 设置页的 `feature/pda-ai-settings` 分支；生产或复现时用 `PDA_HORIZON_REF=<提交号>` 固定版本（已验证提交 `59a515519220d854a1ca1f6bec1961040c1b7758`），脚本会打印实际提交号。也可以手动完成同样的步骤：
 
 ```bash
 git clone https://github.com/quejianxin/skywalking-horizon-ui.git .m0/horizon-source
-git -C .m0/horizon-source checkout 23bacc0d2b58f7ff1224dae4511f0382da16b2e2
+git -C .m0/horizon-source checkout 59a515519220d854a1ca1f6bec1961040c1b7758
 docker build -t pda-horizon-ui:local .m0/horizon-source
 ```
 
@@ -57,7 +57,7 @@ node deploy/local.mjs
 
 在 Horizon 打开 **Trace inspect → Trace ID**，填写刚获得的 ID 后点 **Run query**。展开结果可查看两个模拟服务、HTTP 调用和 JDBC Span。
 
-AI 助手默认关闭。管理页保存后立即生效；密钥不回显，也不会写入日志。目标地址必须落在 `PDA_M0_AI_ALLOWED_BASE_URLS` 内的完整端点（Bedrock 为获批区域），否则保存会被拒绝；该名单只在进程启动时读取，修改后需重启。详细约束见[部署运维手册](docs/m0-deployment.md)和 Horizon 的 AI 助手文档。
+AI 助手默认关闭。管理页保存后立即生效；密钥不回显，也不会写入日志。提供方可选 `openai-compatible`（OpenAI、DeepSeek、本地模型或网关）、`bedrock` 和 `anthropic`；选择 `anthropic` 时基础地址留空即调用 Anthropic 官方端点。填写地址时必须落在 `PDA_M0_AI_ALLOWED_BASE_URLS` 内的完整端点（Bedrock 为获批区域），否则保存会被拒绝；该名单只在进程启动时读取，修改后需重启。详细约束见[部署运维手册](docs/m0-deployment.md)和 Horizon 的 AI 助手文档。
 
 ## 可重复验收
 

@@ -29,7 +29,7 @@ node deploy/horizon-source.mjs
 - 已检出且没有未提交改动时，拉取 `PDA_HORIZON_REF`（默认 `feature/pda-ai-settings`）并切换到该提交；有未提交改动会拒绝覆盖。
 - 用 Docker 构建镜像 `pda-horizon-ui:local`，并打印实际使用的提交号。
 
-可覆盖的变量：`PDA_HORIZON_REPO`、`PDA_HORIZON_REF`、`PDA_HORIZON_IMAGE`。生产与复现必须固定 `PDA_HORIZON_REF` 为经过验证的完整提交号，而不是移动分支；当前已验证提交为 `23bacc0d2b58f7ff1224dae4511f0382da16b2e2`。
+可覆盖的变量：`PDA_HORIZON_REPO`、`PDA_HORIZON_REF`、`PDA_HORIZON_IMAGE`。生产与复现必须固定 `PDA_HORIZON_REF` 为经过验证的完整提交号，而不是移动分支；当前已验证提交为 `59a515519220d854a1ca1f6bec1961040c1b7758`。
 
 ## 3. 首次启动
 
@@ -64,7 +64,7 @@ node deploy/local.mjs
 | `PDA_M0_HORIZON_PORT` | `18081` | Horizon 宿主机端口 |
 | `PDA_M0_WEB_PORT` | `18080` | 模拟业务入口端口 |
 | `PDA_M0_OAP_PORT` | `12800` | OAP 查询端口 |
-| `PDA_M0_AI_ALLOWED_BASE_URLS` | 空 | 允许保存的 OpenAI 兼容完整端点，逗号分隔 |
+| `PDA_M0_AI_ALLOWED_BASE_URLS` | 空 | 允许保存的模型端点（OpenAI 兼容地址或 Anthropic 网关），逗号分隔 |
 | `PDA_M0_AI_ALLOWED_BEDROCK_REGIONS` | 空 | 允许保存的 Bedrock 区域，逗号分隔 |
 | `PDA_HORIZON_IMAGE` | `pda-horizon-ui:local` | Compose 使用的 Horizon 镜像 |
 
@@ -83,6 +83,7 @@ node deploy/local.mjs
 保存规则：
 
 - 开关、提供方、模型、地址或区域、密钥保存在 Horizon 数据卷中的 `/data/ai-settings.json`，权限 `0600`。
+- 提供方支持 `openai-compatible`（OpenAI、DeepSeek、本地模型或网关）、`bedrock` 和 `anthropic`。选择 `anthropic` 时基础地址可留空，留空即调用 Anthropic 官方端点；填写地址则表示自建网关，同样受出站名单约束。
 - 保存后当前进程立即生效，无需重启容器；单实例生效，多实例共享同一文件不在本版范围。
 - 地址必须是无用户信息、查询参数和片段的 http(s) 完整端点，且必须已列入 `PDA_M0_AI_ALLOWED_BASE_URLS`；Bedrock 区域必须已列入 `PDA_M0_AI_ALLOWED_BEDROCK_REGIONS`。名单为空时无法保存。
 - 名单只在进程启动时读取，修改后执行 `docker compose restart horizon`（或重新运行 `node deploy/local.mjs`）。
