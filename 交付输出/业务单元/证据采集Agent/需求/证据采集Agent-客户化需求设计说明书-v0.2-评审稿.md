@@ -4,52 +4,52 @@ artifactId: "ART-M1-REQ-PROBE"
 documentRole: "需求"
 specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
-snapshotId: "SNAPSHOT-M1-G1C-1"
-snapshotRootHash: "7283d9b04d3cd055f06b6079b610c9145a2012a8d9d24ec32303980ce042b91c"
+snapshotId: "SNAPSHOT-M1-G1C-2"
+snapshotRootHash: "04335bfa3a5c6d167bcd0823e0fb15e133017f59cbe9eb1314b8b19e6a2fb63d"
 snapshotStatus: "DRAFT"
-snapshotSealedAt: "2026-11-24T06:46:26Z"
+snapshotSealedAt: "2026-11-24T07:44:33Z"
 unitIds: "PDA-PROBE"
 sharedIds: ""
-sourceUnitVersions: "PDA-PROBE@0.1.0"
-sourceUnitHashes: "1f649107a1c2c59bb575d079ba7a0e63069c08709414f8ee95818494daf719a7"
+sourceUnitVersions: "PDA-PROBE@0.2.0"
+sourceUnitHashes: "80cad30033088b9275b3e8074c6d5b2e2cb2595507b0f1c866f0dfc28699e2c6"
 sourceMarkers: "unit:sources,unit:baseline.behaviors,unit:requirement.profile,unit:requirement.objectives,unit:requirement.summary,unit:requirement.rules,unit:requirement.processes,unit:requirement.flowchart,unit:requirement.sequence-diagram,unit:requirement.state-operations,unit:requirement.data,unit:requirement.coding,unit:requirement.field-rules,unit:requirement.field-linkages,unit:requirement.nfr,unit:scenario.bdd,unit:verification.conditions,unit:contract.catalog,unit:contract.operations,unit:contract.fields,unit:contract.errors,unit:domain.metadata"
 reviewStatus: "DRAFT"
 confirmedBy: ""
 confirmedAt: ""
-generatedAt: "2026-11-24T07:15:05Z"
+generatedAt: "2026-11-24T07:45:13Z"
 ---
 
 # 客户化需求设计说明书 · 证据采集 Agent 侧
 
 > 本文档用于确认客户目标、标品与本地实现差异、业务规则和验收口径。正文由当前统一交付规格生成；评审批注若改变业务事实，需先更新统一交付规格再重新生成本文档。
 >
-> 状态为 `DRAFT` 评审稿：来源候选 `SNAPSHOT-M1-G1C-1`（`DRAFT`），需求本身尚未取得项目方确认，G1 为 `NOT_EVALUATED`。目标 JDK 版本、真实苍穹入口与部署形态未确认，凡涉及目标环境的结论均标注为待确认。
+> 状态为 `DRAFT` 评审稿：来源候选 `SNAPSHOT-M1-G1C-2`（`DRAFT`），项目方已于 2026-11-24 答复 18 项确认清单，G1 评审结论仍为 `NOT_EVALUATED`。目标环境以 JDK 17 为主、少量 JDK 8，JFR 采集范围限定 JDK 11 及以上；真实苍穹入口与部署形态未确认，凡涉及目标环境的结论均标注为待确认。
 
-<!-- GENERATED:START source=SPECSET-PDA-COSMIC7@0.1.0 snapshot=SNAPSHOT-M1-G1C-1 units=PDA-PROBE section=requirement -->
+<!-- GENERATED:START source=SPECSET-PDA-COSMIC7@0.1.0 snapshot=SNAPSHOT-M1-G1C-2 units=PDA-PROBE section=requirement -->
 ## 1. 文档目的与评审范围
 
 本文档把 M1 采集侧（`PDA-PROBE`）的客户目标、业务规则、数据与接口边界、验收判据集中说明，供项目方确认需求时逐项核对。本文档只覆盖采集侧，接入侧（`PDA-INGEST`）另有一份说明书；两者通过证据批次上报与证据包上传两个接口成对衔接。
 
 | 纳入业务单元 | 公共规则 | 跨单元流程 | 排除范围 | 来源文档 |
 |---|---|---|---|---|
-| `PDA-PROBE` v0.1.0（SHA256 `1f649107a1c2c59bb575d079ba7a0e63069c08709414f8ee95818494daf719a7`） | 无 Shared；项目公共信息只作为生成依据，不进入客户正文 | 证据批次上报 `CTR-PROBE-01` 对 `CTR-INGEST-01`；证据包上传 `CTR-PROBE-02` 对 `CTR-INGEST-03` | `PDA-INGEST` 内部处理、执行关系图（M2）、规则与 AI 诊断（M3）、权限审计台（M4）、OAP 与 BanyanDB 改造 | `业务单元/证据采集Agent/spec.md` |
+| `PDA-PROBE` v0.2.0（SHA256 `80cad30033088b9275b3e8074c6d5b2e2cb2595507b0f1c866f0dfc28699e2c6`） | 无 Shared；项目公共信息只作为生成依据，不进入客户正文 | 证据批次上报 `CTR-PROBE-01` 对 `CTR-INGEST-01`；证据包上传 `CTR-PROBE-02` 对 `CTR-INGEST-03` | `PDA-INGEST` 内部处理、执行关系图（M2）、规则与 AI 诊断（M3）、权限审计台（M4）、OAP 与 BanyanDB 改造 | `业务单元/证据采集Agent/spec.md` |
 
-本说明书不构成 G1 通过；确认清单中的问题（`Q-PROBE-01`～`Q-PROBE-07`）答复后才可进入需求确认。
+本说明书不构成 G1 通过；项目方已于 2026-11-24 答复确认清单（答复记录见 `项目级材料/M1业务确认回复记录.md`），仍有真实苍穹入口、部署形态与认证方式待确认。
 
 ## 2. 业务背景、目标、范围与非范围
 
 | 目标ID | 需求ID | 需求名称 | 目标来源 | 目标类型 | 当前问题与影响 | 目标结果 | 现状基线 | 目标值/判定标准 | 测量口径/环境/时间窗 | 范围内 | 范围外 | 确认状态 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| OBJ-PROBE-01 | REQ-PROBE-01 | 活跃执行表登记 | SRC-M1-SPEC | 可观测性 | 无法看到进行中请求，卡顿时只能等请求结束再看链路 | 慢请求进行中即可查到节点状态 | 无活跃表 | 慢请求进行中时活跃表存在该节点且状态为 RUNNING | 本地合成服务注入慢调用，触发后 1 秒内查询 | 活跃表与状态 | 执行图与关联分析 | 未确认 |
-| OBJ-PROBE-02 | REQ-PROBE-02 | 超阈值本地触发 | SRC-M1-SPEC | 时效性 | 卡顿只能事后发现，故障窗口证据缺失 | 请求未结束时本地判定并触发 | 无触发器 | 请求耗时达到判定阈值时触发记录时间早于请求结束时间 | 本地合成慢 3 秒请求，观察触发与结束时间戳 | 本地触发判定 | 生产误报率调优 | 未确认 |
-| OBJ-PROBE-03 | REQ-PROBE-03 | JFR 滚动录制与导出 | SRC-M1-SPEC | 证据完整性 | 无卡顿前运行数据，无法回看故障前状态 | 导出证据包覆盖触发前后窗口 | 无 JFR 管理 | 同一证据包两次导出合起来覆盖触发前不少于 10 分钟、触发后不少于 60 秒，且标注缺口 | 本地合成触发后解析导出文件时间范围 | 滚动录制与导出 | 跨实例冻结命令 | 未确认 |
-| OBJ-PROBE-04 | REQ-PROBE-04 | 有界事件流与丢失可见 | SRC-M1-SPEC | 稳定性 | 事件洪峰可能积压，采集反过来拖慢业务 | 队列有界且丢弃可见 | 无事件流 | 注入事件量超过队列容量（初值 10000 条）时业务请求成功率不变，丢失计数与覆盖区间可读出 | 本地合成注入洪峰，比对业务成功率与计数 | 队列与计数 | 全量事件无损 | 未确认 |
-| OBJ-PROBE-05 | REQ-PROBE-05 | 断链本地保留与幂等补传 | SRC-M1-SPEC | 连续性 | 断链会丢证据，故障期证据缺失 | 断链期间业务不受影响，保留期内证据恢复后补齐 | 无上报 | 断开接入侧 5 分钟后恢复，业务成功率不变，接入侧按 `eventId` 无重复；达到缓冲上限时按限额丢弃且计数一致 | 本地断开接入端并恢复，核对记录数与业务成功率 | 本地补传 | 跨机房容灾 | 未确认 |
-| OBJ-PROBE-06 | REQ-PROBE-06 | Trace 关联与缺失标注 | SRC-M1-SPEC | 可追溯性 | 证据与标准链路对不上，无法定位到具体链路 | 证据可按 `traceId` 对齐，缺失时标注 | 无关联 | 有上下文时证据含 `traceId`；上下文缺失时标注 TRACE_MISSING 且不写入编造值 | 本地合成有上下文与无上下文两种请求 | Trace 关联 | OAP 侧改造 | 未确认 |
-| OBJ-PROBE-07 | REQ-PROBE-07 | 参数与文件脱敏 | SRC-M1-SPEC | 安全合规 | 事件与 JFR 可能带参数明文，存在敏感数据外泄风险 | 参数不进入事件，证据包不含凭据与参数明文 | 无脱敏逻辑 | 含敏感值的请求在事件、导出证据包与接入侧均无明文 | 本地注入敏感参数，扫描事件与证据包字节 | 事件与证据包脱敏 | 数据库侧审计 | 未确认 |
-| OBJ-PROBE-08 | REQ-PROBE-08 | 采集降级开关 | SRC-M1-SPEC | 可控性 | 无关闭手段，排障期间无法止损 | 可关闭采集且不影响业务与 Trace | 无开关 | 关闭后不再产生新证据，业务成功率与 Trace 上报不变 | 本地切换开关后重复请求 | 本地开关 | 远程集中配置 | 未确认 |
-| OBJ-PROBE-09 | REQ-PROBE-09 | 异步上报线程归属 | SRC-M1-SPEC | 性能隔离 | 上报若在业务线程会拖慢请求，采集成为故障源 | 上传与重试不在业务线程执行 | 无上报线程 | 业务线程无网络调用栈；上报与上传线程独立且有界 | 本地线程栈抽样与接入侧断开观察 | 线程归属 | 系统级调优 | 未确认 |
-| OBJ-PROBE-10 | REQ-PROBE-10 | 未完成节点状态与迟到补齐 | SRC-M1-SPEC | 证据完整性 | 无 END 的节点无法判定终态，长事务被当成已完成 | 超时节点标记未知结束，迟到 END 可补齐 | 无状态收敛 | 超时无 END 的节点为 UNKNOWN_END；迟到 END 后最新状态为 COMPLETED 且历史行保留 | 本地人为缺失 END 与延迟发送 END | 节点状态收敛 | 长事务语义调优 | 未确认 |
+| OBJ-PROBE-01 | REQ-PROBE-01 | 活跃执行表登记 | SRC-M1-SPEC | 可观测性 | 无法看到进行中请求，卡顿时只能等请求结束再看链路 | 慢请求进行中即可查到节点状态 | 无活跃表 | 慢请求进行中时活跃表存在该节点且状态为 RUNNING | 本地合成服务注入慢调用，触发后 1 秒内查询 | 活跃表与状态 | 执行图与关联分析 | 已确认 |
+| OBJ-PROBE-02 | REQ-PROBE-02 | 超阈值本地触发 | SRC-M1-SPEC | 时效性 | 卡顿只能事后发现，故障窗口证据缺失 | 请求未结束时本地判定并触发 | 无触发器 | 请求耗时达到判定阈值时触发记录时间早于请求结束时间 | 本地合成慢 3 秒请求，观察触发与结束时间戳 | 本地触发判定 | 生产误报率调优 | 已确认 |
+| OBJ-PROBE-03 | REQ-PROBE-03 | JFR 滚动录制与导出 | SRC-M1-SPEC | 证据完整性 | 无卡顿前运行数据，无法回看故障前状态 | 导出证据包覆盖触发前后窗口 | 无 JFR 管理 | 同一证据包两次导出合起来覆盖触发前不少于 10 分钟、触发后不少于 60 秒，且标注缺口 | 本地合成触发后解析导出文件时间范围 | 滚动录制与导出 | 跨实例冻结命令 | 已确认 |
+| OBJ-PROBE-04 | REQ-PROBE-04 | 有界事件流与丢失可见 | SRC-M1-SPEC | 稳定性 | 事件洪峰可能积压，采集反过来拖慢业务 | 队列有界且丢弃可见 | 无事件流 | 注入事件量超过队列容量（初值 10000 条）时业务请求成功率不变，丢失计数与覆盖区间可读出 | 本地合成注入洪峰，比对业务成功率与计数 | 队列与计数 | 全量事件无损 | 已确认 |
+| OBJ-PROBE-05 | REQ-PROBE-05 | 断链本地保留与幂等补传 | SRC-M1-SPEC | 连续性 | 断链会丢证据，故障期证据缺失 | 断链期间业务不受影响，保留期内证据恢复后补齐 | 无上报 | 断开接入侧 5 分钟后恢复，业务成功率不变，接入侧按 `eventId` 无重复；达到缓冲上限时按限额丢弃且计数一致 | 本地断开接入端并恢复，核对记录数与业务成功率 | 本地补传 | 跨机房容灾 | 已确认 |
+| OBJ-PROBE-06 | REQ-PROBE-06 | Trace 关联与缺失标注 | SRC-M1-SPEC | 可追溯性 | 证据与标准链路对不上，无法定位到具体链路 | 证据可按 `traceId` 对齐，缺失时标注 | 无关联 | 有上下文时证据含 `traceId`；上下文缺失时标注 TRACE_MISSING 且不写入编造值 | 本地合成有上下文与无上下文两种请求 | Trace 关联 | OAP 侧改造 | 已确认 |
+| OBJ-PROBE-07 | REQ-PROBE-07 | 参数与文件脱敏 | SRC-M1-SPEC | 安全合规 | 事件与 JFR 可能带参数明文，存在敏感数据外泄风险 | 参数不进入事件，证据包不含凭据与参数明文 | 无脱敏逻辑 | 含敏感值的请求在事件、导出证据包与接入侧均无明文 | 本地注入敏感参数，扫描事件与证据包字节 | 事件与证据包脱敏 | 数据库侧审计 | 已确认 |
+| OBJ-PROBE-08 | REQ-PROBE-08 | 采集降级开关 | SRC-M1-SPEC | 可控性 | 无关闭手段，排障期间无法止损 | 可关闭采集且不影响业务与 Trace | 无开关 | 关闭后不再产生新证据，业务成功率与 Trace 上报不变 | 本地切换开关后重复请求 | 本地开关 | 远程集中配置 | 已确认 |
+| OBJ-PROBE-09 | REQ-PROBE-09 | 异步上报线程归属 | SRC-M1-SPEC | 性能隔离 | 上报若在业务线程会拖慢请求，采集成为故障源 | 上传与重试不在业务线程执行 | 无上报线程 | 业务线程无网络调用栈；上报与上传线程独立且有界 | 本地线程栈抽样与接入侧断开观察 | 线程归属 | 系统级调优 | 已确认 |
+| OBJ-PROBE-10 | REQ-PROBE-10 | 未完成节点状态与迟到补齐 | SRC-M1-SPEC | 证据完整性 | 无 END 的节点无法判定终态，长事务被当成已完成 | 超时节点标记未知结束，迟到 END 可补齐 | 无状态收敛 | 超时无 END 的节点为 UNKNOWN_END；迟到 END 后最新状态为 COMPLETED 且历史行保留 | 本地人为缺失 END 与延迟发送 END | 节点状态收敛 | 长事务语义调优 | 已确认 |
 
 ## 3. 当前现状与目标流程
 
@@ -57,7 +57,7 @@ generatedAt: "2026-11-24T07:15:05Z"
 
 本地 M0 基线（`API-PDA-MONITOR` v0.1.0）只验证了标准 Trace 上报与本地监控栈运行：请求结束后可以在 SkyWalking 与 OAP 上看到链路，但请求进行中没有可查询的结构化视图，也没有卡顿发生前一段时间的运行数据。运维值班人员在业务变慢时只能等请求结束再看链路，或依赖事后指标判断，故障发生瞬间的现场（线程、锁、GC、慢 SQL）无法回看。
 
-采集侧当前没有任何本地留存与上报通道：没有活跃执行表、没有本地触发判定、没有 JFR 管理与证据包、没有事件队列与补传缓冲。真实苍穹的请求入口、异步执行模型与目标 JDK 版本尚未取得，属于待确认项（`Q-PROBE-01`、`Q-PROBE-02`）；因此本说明书中凡涉及目标环境的事实都只是需求判据，不是已核实的现场行为。
+采集侧当前没有任何本地留存与上报通道：没有活跃执行表、没有本地触发判定、没有 JFR 管理与证据包、没有事件队列与补传缓冲。真实苍穹的请求入口与异步执行模型尚未取得，属于待确认项（`Q-PROBE-02`）；目标 JDK 已确认为以 JDK 17 为主、少量 JDK 8，JFR 采集范围限定 JDK 11 及以上（`Q-PROBE-01`）；因此本说明书中凡涉及目标环境的事实都只是需求判据，不是已核实的现场行为。
 
 M0 已冻结的 Trace 通道保持不变：本 Unit 在其上新增采集扩展，不修改 OAP、BanyanDB、Horizon 与既有插件行为。
 
@@ -438,16 +438,16 @@ sequenceDiagram
 
 | 差异ID | 需求ID | 客户目标 | 目标版本标品能力 | 本地代码/元数据现状 | 差异结论 | 建议方式 | 依据匹配状态 | 差异确认状态 |
 |---|---|---|---|---|---|---|---|---|
-| GAP-PROBE-01 | REQ-PROBE-01 | 进行中请求可查 | 未取得目标版本资料，未知 | M0 无活跃表 | 需新增 | 新增定制 | 未确认 | 未确认 |
-| GAP-PROBE-02 | REQ-PROBE-02 | 请求未结束即触发 | 未取得目标版本资料，未知 | M0 无本地触发与基线 | 需新增 | 新增定制 | 未确认 | 未确认 |
-| GAP-PROBE-03 | REQ-PROBE-03 | 卡顿前后窗口证据 | JFR 为 JDK 平台能力，非金蝶标品 | M0 无 JFR 管理与对象上传 | 需新增 | 新增定制 | 未确认 | 未确认 |
-| GAP-PROBE-04 | REQ-PROBE-04 | 洪峰不阻塞业务 | 未取得目标版本资料，未知 | M0 无事件流 | 需新增 | 新增定制 | 未确认 | 未确认 |
-| GAP-PROBE-05 | REQ-PROBE-05 | 断链不丢证据 | 未取得目标版本资料，未知 | M0 仅验证 Trace 上报中断 | 需新增 | 新增定制 | 未确认 | 未确认 |
-| GAP-PROBE-06 | REQ-PROBE-06 | 证据与链路对齐 | SkyWalking 提供上下文传播 API | M0 未做证据关联 | 需新增 | 新增定制 | 未确认 | 未确认 |
-| GAP-PROBE-07 | REQ-PROBE-07 | 参数与凭据不外泄 | 未取得目标版本资料，未知 | M0 无脱敏逻辑 | 需新增 | 新增定制 | 未确认 | 未确认 |
-| GAP-PROBE-08 | REQ-PROBE-08 | 可关闭采集 | 未取得目标版本资料，未知 | M0 无开关 | 需新增 | 新增定制 | 未确认 | 未确认 |
-| GAP-PROBE-09 | REQ-PROBE-09 | 上报不占业务线程 | 未取得目标版本资料，未知 | M0 无上报线程 | 需新增 | 新增定制 | 未确认 | 未确认 |
-| GAP-PROBE-10 | REQ-PROBE-10 | 终态可判定并可补齐 | 未取得目标版本资料，未知 | M0 无状态收敛与更新语义 | 需新增 | 新增定制 | 未确认 | 未确认 |
+| GAP-PROBE-01 | REQ-PROBE-01 | 进行中请求可查 | 未取得目标版本资料，未知 | M0 无活跃表 | 需新增 | 新增定制 | 已确认 | 已确认 |
+| GAP-PROBE-02 | REQ-PROBE-02 | 请求未结束即触发 | 未取得目标版本资料，未知 | M0 无本地触发与基线 | 需新增 | 新增定制 | 已确认 | 已确认 |
+| GAP-PROBE-03 | REQ-PROBE-03 | 卡顿前后窗口证据 | JFR 为 JDK 平台能力，非金蝶标品 | M0 无 JFR 管理与对象上传 | 需新增 | 新增定制 | 已确认 | 已确认 |
+| GAP-PROBE-04 | REQ-PROBE-04 | 洪峰不阻塞业务 | 未取得目标版本资料，未知 | M0 无事件流 | 需新增 | 新增定制 | 已确认 | 已确认 |
+| GAP-PROBE-05 | REQ-PROBE-05 | 断链不丢证据 | 未取得目标版本资料，未知 | M0 仅验证 Trace 上报中断 | 需新增 | 新增定制 | 已确认 | 已确认 |
+| GAP-PROBE-06 | REQ-PROBE-06 | 证据与链路对齐 | SkyWalking 提供上下文传播 API | M0 未做证据关联 | 需新增 | 新增定制 | 已确认 | 已确认 |
+| GAP-PROBE-07 | REQ-PROBE-07 | 参数与凭据不外泄 | 未取得目标版本资料，未知 | M0 无脱敏逻辑 | 需新增 | 新增定制 | 已确认 | 已确认 |
+| GAP-PROBE-08 | REQ-PROBE-08 | 可关闭采集 | 未取得目标版本资料，未知 | M0 无开关 | 需新增 | 新增定制 | 已确认 | 已确认 |
+| GAP-PROBE-09 | REQ-PROBE-09 | 上报不占业务线程 | 未取得目标版本资料，未知 | M0 无上报线程 | 需新增 | 新增定制 | 已确认 | 已确认 |
+| GAP-PROBE-10 | REQ-PROBE-10 | 终态可判定并可补齐 | 未取得目标版本资料，未知 | M0 无状态收敛与更新语义 | 需新增 | 新增定制 | 已确认 | 已确认 |
 
 目标版本标品能力未取得金蝶授权资料，全部标注“未知”；依据匹配与差异结论均待项目方确认，不得据此声明标品已支持或需二开。
 
@@ -459,21 +459,21 @@ sequenceDiagram
 
 | 场景ID | 需求ID | 规则引用 | 类型 | 角色ID | 前置条件 | 用户动作 | 可观察结果 | 客户确认 |
 |---|---|---|---|---|---|---|---|---|
-| BDD-PROBE-01 | REQ-PROBE-01 | RULE-PROBE-01 | 正常 | ROLE-OPS | 扩展已启用且服务运行 | 发起一次慢请求 | 请求进行中活跃表存在该节点且状态 `RUNNING` | 未确认 |
-| BDD-PROBE-02 | REQ-PROBE-02 | RULE-PROBE-01、RULE-PROBE-02、RULE-PROBE-13 | 正常 | ROLE-OPS | 阈值取 3 秒且基线样本不足 | 发起耗时 3 秒且未结束的请求 | 触发记录时间早于请求结束时间 | 未确认 |
-| BDD-PROBE-03 | REQ-PROBE-03 | RULE-PROBE-03、RULE-PROBE-04 | 正常 | ROLE-OPS | 录制已启动且磁盘可写 | 触发一次导出并等待 60 秒 | 同一证据包覆盖触发前不少于 10 分钟、触发后不少于 60 秒 | 未确认 |
-| BDD-PROBE-04 | REQ-PROBE-03 | RULE-PROBE-03、RULE-PROBE-05 | 异常 | ROLE-OPS | 已存在 3 个未释放的 pin | 再触发一次导出 | 新请求被拒绝并计数，已有导出不受影响 | 未确认 |
-| BDD-PROBE-05 | REQ-PROBE-04 | RULE-PROBE-06 | 边界 | ROLE-OPS | 队列容量为配置值 | 持续注入超过容量的普通事件 | 业务成功率不变，低优先级事件先被丢弃，计数与区间可读出 | 未确认 |
-| BDD-PROBE-06 | REQ-PROBE-05 | RULE-PROBE-07 | 异常 | ROLE-OPS | 接入侧断开 | 触发证据并等待 5 分钟后恢复 | 业务成功率不变，接入侧按 `eventId` 无重复 | 未确认 |
-| BDD-PROBE-07 | REQ-PROBE-06 | RULE-PROBE-08 | 正常 | ROLE-OPS | 请求带有效上下文 | 触发证据 | 证据含 `traceId` 与 `spanId` | 未确认 |
-| BDD-PROBE-08 | REQ-PROBE-06 | RULE-PROBE-08 | 异常 | ROLE-OPS | 请求上下文不可用 | 触发证据 | 证据标 `TRACE_MISSING` 且无编造 `traceId` | 未确认 |
-| BDD-PROBE-09 | REQ-PROBE-07 | RULE-PROBE-09 | 异常 | ROLE-OPS | 请求含敏感参数并已生成证据包 | 上报并扫描事件与证据包 | 事件、证据包与接入侧均无参数与凭据明文 | 未确认 |
-| BDD-PROBE-10 | REQ-PROBE-08 | RULE-PROBE-11 | 边界 | ROLE-OPS | 采集开关为开启 | 置为关闭后重复请求 | 无新证据产生，业务与 Trace 上报正常 | 未确认 |
-| BDD-PROBE-11 | REQ-PROBE-09 | RULE-PROBE-12 | 正常 | ROLE-OPS | 上报线程可用 | 触发证据并抽样业务线程栈 | 业务线程栈无网络调用，上报在独立线程 | 未确认 |
-| BDD-PROBE-12 | REQ-PROBE-10 | RULE-PROBE-10 | 异常 | ROLE-OPS | 节点超过超时上限仍无 END | 等待超时后再补发 END | 超时后为 `UNKNOWN_END`；补发后最新状态 `COMPLETED` 且历史行保留 | 未确认 |
-| BDD-PROBE-13 | REQ-PROBE-06 | RULE-PROBE-08 | 异常 | ROLE-OPS | OAP 不可用 | 触发证据并上报 | 本地保留证据，证据标 `TRACE_MISSING`，业务成功率不变 | 未确认 |
-| BDD-PROBE-14 | REQ-PROBE-03 | RULE-PROBE-05 | 边界 | ROLE-OPS | 已有导出进行中 | 并发触发第二次导出 | 同时导出数不超过 1，第二个排队或拒绝并计数 | 未确认 |
-| BDD-PROBE-15 | REQ-PROBE-03 | RULE-PROBE-14 | 正常 | ROLE-OPS | 证据包已生成且脱敏扫描通过 | 上报证据事件 | 先上传对象取得对象键，事件含对象键与校验和；接入侧可取回且校验和一致 | 未确认 |
+| BDD-PROBE-01 | REQ-PROBE-01 | RULE-PROBE-01 | 正常 | ROLE-OPS | 扩展已启用且服务运行 | 发起一次慢请求 | 请求进行中活跃表存在该节点且状态 `RUNNING` | 已确认 |
+| BDD-PROBE-02 | REQ-PROBE-02 | RULE-PROBE-01、RULE-PROBE-02、RULE-PROBE-13 | 正常 | ROLE-OPS | 阈值取 3 秒且基线样本不足 | 发起耗时 3 秒且未结束的请求 | 触发记录时间早于请求结束时间 | 已确认 |
+| BDD-PROBE-03 | REQ-PROBE-03 | RULE-PROBE-03、RULE-PROBE-04 | 正常 | ROLE-OPS | 录制已启动且磁盘可写 | 触发一次导出并等待 60 秒 | 同一证据包覆盖触发前不少于 10 分钟、触发后不少于 60 秒 | 已确认 |
+| BDD-PROBE-04 | REQ-PROBE-03 | RULE-PROBE-03、RULE-PROBE-05 | 异常 | ROLE-OPS | 已存在 3 个未释放的 pin | 再触发一次导出 | 新请求被拒绝并计数，已有导出不受影响 | 已确认 |
+| BDD-PROBE-05 | REQ-PROBE-04 | RULE-PROBE-06 | 边界 | ROLE-OPS | 队列容量为配置值 | 持续注入超过容量的普通事件 | 业务成功率不变，低优先级事件先被丢弃，计数与区间可读出 | 已确认 |
+| BDD-PROBE-06 | REQ-PROBE-05 | RULE-PROBE-07 | 异常 | ROLE-OPS | 接入侧断开 | 触发证据并等待 5 分钟后恢复 | 业务成功率不变，接入侧按 `eventId` 无重复 | 已确认 |
+| BDD-PROBE-07 | REQ-PROBE-06 | RULE-PROBE-08 | 正常 | ROLE-OPS | 请求带有效上下文 | 触发证据 | 证据含 `traceId` 与 `spanId` | 已确认 |
+| BDD-PROBE-08 | REQ-PROBE-06 | RULE-PROBE-08 | 异常 | ROLE-OPS | 请求上下文不可用 | 触发证据 | 证据标 `TRACE_MISSING` 且无编造 `traceId` | 已确认 |
+| BDD-PROBE-09 | REQ-PROBE-07 | RULE-PROBE-09 | 异常 | ROLE-OPS | 请求含敏感参数并已生成证据包 | 上报并扫描事件与证据包 | 事件、证据包与接入侧均无参数与凭据明文 | 已确认 |
+| BDD-PROBE-10 | REQ-PROBE-08 | RULE-PROBE-11 | 边界 | ROLE-OPS | 采集开关为开启 | 置为关闭后重复请求 | 无新证据产生，业务与 Trace 上报正常 | 已确认 |
+| BDD-PROBE-11 | REQ-PROBE-09 | RULE-PROBE-12 | 正常 | ROLE-OPS | 上报线程可用 | 触发证据并抽样业务线程栈 | 业务线程栈无网络调用，上报在独立线程 | 已确认 |
+| BDD-PROBE-12 | REQ-PROBE-10 | RULE-PROBE-10 | 异常 | ROLE-OPS | 节点超过超时上限仍无 END | 等待超时后再补发 END | 超时后为 `UNKNOWN_END`；补发后最新状态 `COMPLETED` 且历史行保留 | 已确认 |
+| BDD-PROBE-13 | REQ-PROBE-06 | RULE-PROBE-08 | 异常 | ROLE-OPS | OAP 不可用 | 触发证据并上报 | 本地保留证据，证据标 `TRACE_MISSING`，业务成功率不变 | 已确认 |
+| BDD-PROBE-14 | REQ-PROBE-03 | RULE-PROBE-05 | 边界 | ROLE-OPS | 已有导出进行中 | 并发触发第二次导出 | 同时导出数不超过 1，第二个排队或拒绝并计数 | 已确认 |
+| BDD-PROBE-15 | REQ-PROBE-03 | RULE-PROBE-14 | 正常 | ROLE-OPS | 证据包已生成且脱敏扫描通过 | 上报证据事件 | 先上传对象取得对象键，事件含对象键与校验和；接入侧可取回且校验和一致 | 已确认 |
 
 ### 8.1 测试依据与判据
 
@@ -559,9 +559,9 @@ sequenceDiagram
 
 | 问题ID | 影响ID | 严重度 | 问题 | 答案/状态 | 决策人 | 日期 |
 |---|---|---|---|---|---|---|
-| Q-PROBE-01 | REQ-PROBE-03 | 高 | 目标 JDK 版本是否公开 `jdk.jfr`（JDK 11 起为标准 API） | 未提供；JDK 8 需替代方案 | 项目方 | 未指定 |
+| Q-PROBE-01 | REQ-PROBE-03 | 高 | 目标 JDK 版本是否公开 `jdk.jfr`（JDK 11 起为标准 API） | 已确认：以 JDK 17 为主、少量 JDK 8；JFR 采集范围限定 JDK 11 及以上 | 项目方 | 2026-11-24 |
 | Q-PROBE-02 | REQ-PROBE-01 | 高 | 真实苍穹的请求入口、异步执行模型与插桩点 | 未取得授权资料 | 项目方 | 未指定 |
-| Q-PROBE-03 | REQ-PROBE-03 | 中 | 目标磁盘容量与导出并发上限 | 未提供，暂用 2 GB 与并发 1 的初值 | 项目方 | 未指定 |
+| Q-PROBE-03 | REQ-PROBE-03 | 中 | 目标磁盘容量与导出并发上限 | 已确认：JFR `maxSize` 2 GB、同时导出 1 | 项目方 | 2026-11-24 |
 | Q-PROBE-04 | REQ-PROBE-05 | 高 | 接入侧与对象存储的认证方式（单向或双向、凭据来源） | 待确认；G1 前置确认项 | 项目方 | 未指定 |
 | Q-PROBE-05 | REQ-PROBE-03 | 中 | 跨 Agent 的 `FREEZE_EVIDENCE` 冻结命令是否属 M1 | 未确认里程碑归属，本轮不实现 | 项目方 | 未指定 |
 | Q-PROBE-06 | REQ-PROBE-01 | 中 | 目标环境允许的本地写入目录与权限 | 未提供 | 项目方 | 未指定 |
