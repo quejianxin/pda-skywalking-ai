@@ -2,7 +2,7 @@
 documentVersion: "3.0"
 specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
-manifestHash: "fd69e59a67ff90c38a8f9784453e0002fbe11f001ec1332f493016c3ca0fa869"
+manifestHash: "144c0b38e1ee487a1fc3112e2b6b147b4766070c80f571b733d7d3961d52e89f"
 snapshotId: "SNAPSHOT-M1-G1C-4"
 snapshotRootHash: "442b3a3fb41ade20a589ee3ea12634c67b2900e494b1e1f0e5f9787e9033f868"
 updatedAt: "2026-11-24"
