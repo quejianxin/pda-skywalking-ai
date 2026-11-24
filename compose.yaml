@@ -51,7 +51,7 @@ services:
       SW_TELEMETRY: prometheus
       SW_RECEIVER_PROFILE: default
     ports:
-      - "127.0.0.1:12800:12800"
+      - "127.0.0.1:${PDA_M0_OAP_PORT:-12800}:12800"
     healthcheck:
       test: [CMD, curl, -fsS, --max-time, "3", "http://127.0.0.1:12800/healthcheck"]
       start_period: 30s
@@ -60,7 +60,8 @@ services:
       retries: 24
 
   horizon:
-    image: apache/skywalking-ui:horizon-1.1.0@sha256:9ff809469aa1343ce35a016079e18524ea62c580b8c1e2d719b1505e54b8c35e
+    image: ${PDA_HORIZON_IMAGE:-pda-horizon-ui:local}
+    pull_policy: never
     depends_on:
       oap:
         condition: service_healthy
@@ -71,8 +72,14 @@ services:
       HORIZON_MCP_ENABLED: "false"
       HORIZON_TRUSTED_LINK_DOMAINS: '[]'
       HORIZON_AUTH_LOCAL_USERS: ${PDA_M0_HORIZON_USERS:-[]}
+      # 管理页写入的 AI 设置（含密钥）保存在持久卷；地址和区域只能取部署方批准的名单。
+      HORIZON_AI_SETTINGS_FILE: /data/ai-settings.json
+      HORIZON_AI_ALLOWED_BASE_URLS: ${PDA_M0_AI_ALLOWED_BASE_URLS:-}
+      HORIZON_AI_ALLOWED_BEDROCK_REGIONS: ${PDA_M0_AI_ALLOWED_BEDROCK_REGIONS:-}
+    volumes:
+      - horizon-data:/data
     ports:
-      - "127.0.0.1:18081:8081"
+      - "127.0.0.1:${PDA_M0_HORIZON_PORT:-18081}:8081"
     healthcheck:
       test: [CMD, wget, -q, -T, "3", -O, /dev/null, "http://127.0.0.1:8081/api/health"]
       interval: 3s
@@ -121,7 +128,7 @@ services:
       PDA_M0_ROLE: webservice
       PDA_M0_M_SERVICE: http://mservice:8080/internal/audit
     ports:
-      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:${PDA_M0_WEB_PORT:-18080}:8080"
 
 networks:
   fixture-data:
@@ -129,3 +136,4 @@ networks:
 
 volumes:
   observability:
+  horizon-data:

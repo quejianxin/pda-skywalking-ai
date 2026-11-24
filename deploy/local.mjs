@@ -1,79 +1,20 @@
-import { spawnSync } from 'node:child_process';
-import * as crypto from 'node:crypto';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync,
-  realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { argon2Sync, randomBytes } from 'node:crypto';
+import { join } from 'node:path';
+import { composeFile, localDocker, projectName, projectRoot } from './docker.mjs';
+import { readEnvFile, writeEnvFile } from './env-file.mjs';
 
-const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
-const passwordPath = join(root, '.m0', 'horizon-password');
-const projectName = 'pda-m0';
-const username = 'pda-local';
-const agentOptions = '-javaagent:/skywalking/agent/skywalking-agent.jar';
-const ownerTemplate = '{{.Label "com.docker.compose.project.working_dir"}}';
-
-function localDocker() {
-  const result = spawnSync('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], {
-    cwd: root,
-    encoding: 'utf8',
-    timeout: 10_000,
-  });
-  const host = result.stdout?.trim();
-  if (result.error || result.status !== 0 || !host?.startsWith('unix:///')) {
-    throw new Error('M0 只允许通过本机 Unix socket 使用 Docker，请检查当前 Docker context');
-  }
-  const env = { ...process.env, DOCKER_HOST: host, DOCKER_CONTEXT: '' };
-  return (args, { envOverrides = {}, ...options } = {}) => spawnSync('docker', ['--host', host, ...args], {
-    cwd: root,
-    env: { ...env, ...envOverrides },
-    ...options,
-  });
-}
+const AGENT_OPTIONS = '-javaagent:/skywalking/agent/skywalking-agent.jar';
+const OWNER_LABEL = '{{.Label "com.docker.compose.project.working_dir"}}';
+const STATE_PATH = join(projectRoot, '.m0', 'deployment.env');
 
 function verifyProjectOwner(docker) {
-  const current = docker(['ps', '-a', '--filter', `label=com.docker.compose.project=${projectName}`,
-    '--format', ownerTemplate], {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
-    timeout: 10_000,
-  });
-  if (current.error || current.status !== 0) {
-    throw new Error('无法检查 Docker 项目，请确认本地 Docker 已启动', { cause: current.error });
+  const result = docker(['ps', '-a', '--filter', `label=com.docker.compose.project=${projectName}`,
+    '--format', OWNER_LABEL], { encoding: 'utf8', timeout: 10_000 });
+  if (result.error || result.status !== 0) {
+    throw new Error('无法检查 Docker 项目，请确认本地 Docker 已启动', { cause: result.error });
   }
-  const directories = current.stdout === '' ? [] : current.stdout.replace(/\n$/, '').split('\n');
-  if (directories.some((directory) => directory !== root)) {
-    throw new Error(`本 Docker 环境已由其他目录启动 ${projectName}，不会覆盖现有容器`);
-  }
-}
-
-function verifyPrivate(stats, isExpectedType, name) {
-  if (!isExpectedType || stats.uid !== process.getuid() || (stats.mode & 0o077) !== 0) {
-    throw new Error(`${name}必须由当前用户独占，且不得使用符号链接`);
-  }
-}
-
-function localPassword() {
-  const directory = dirname(passwordPath);
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const directoryStats = lstatSync(directory);
-  verifyPrivate(directoryStats, directoryStats.isDirectory(), '本地凭据目录');
-  if (!existsSync(passwordPath)) {
-    writeFileSync(passwordPath, crypto.randomBytes(24).toString('base64url'), { flag: 'wx', mode: 0o600 });
-  }
-  const descriptor = openSync(passwordPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const fileStats = fstatSync(descriptor);
-    verifyPrivate(fileStats, fileStats.isFile(), '本地口令文件');
-    if (fileStats.size !== 32) {
-      throw new Error('本地凭据文件长度无效');
-    }
-    const password = readFileSync(descriptor, 'utf8');
-    if (!/^[\w-]{32}$/.test(password)) {
-      throw new Error('本地凭据文件内容无效');
-    }
-    return password;
-  } finally {
-    closeSync(descriptor);
+  if (result.stdout.split('\n').filter(Boolean).some((directory) => directory !== projectRoot)) {
+    throw new Error(`Docker 项目 ${projectName} 已在其他目录启动，不会覆盖它的容器；可用 PDA_M0_PROJECT 指定其他项目名`);
   }
 }
 
@@ -81,30 +22,69 @@ function passwordHash(password) {
   const memory = 65_536;
   const passes = 3;
   const parallelism = 1;
-  const nonce = crypto.randomBytes(16);
-  const hash = crypto.argon2Sync('argon2id', { message: password, nonce, memory, passes, parallelism, tagLength: 32 });
-  const encode = (bytes) => bytes.toString('base64').replace(/=+$/, '');
+  const nonce = randomBytes(16);
+  const hash = argon2Sync('argon2id', { message: password, nonce, memory, passes, parallelism, tagLength: 32 });
+  const encode = (value) => value.toString('base64').replace(/=+$/, '');
   return `$argon2id$v=19$m=${memory},t=${passes},p=${parallelism}$${encode(nonce)}$${encode(hash)}`;
 }
 
-function main() {
-  if (typeof crypto.argon2Sync !== 'function') {
-    throw new Error(`需要 Node.js 24.7 或更新版本，当前为 ${process.version}`);
+// 口令只在首次或显式更换时提供；本地仅保存 Argon2id 哈希。
+function resolveUsers(stored) {
+  const username = process.env.PDA_M0_ADMIN_USER;
+  const password = process.env.PDA_M0_ADMIN_PASSWORD;
+  if (password === undefined) {
+    if (username !== undefined) throw new Error('更换管理员账号时必须同时设置 PDA_M0_ADMIN_PASSWORD');
+    if (stored) return stored;
+    throw new Error('首次启动需设置 PDA_M0_ADMIN_PASSWORD，使用至少 12 个字符的独立口令');
   }
+  if (password.trim().length < 12) throw new Error('管理员口令必须至少 12 个字符');
+  if (username !== undefined && !/^[A-Za-z0-9._-]{1,80}$/.test(username)) {
+    throw new Error('管理员账号只能使用 1–80 个字母、数字、点、下划线或连字符');
+  }
+  const accounts = [{ username: username ?? 'admin', passwordHash: passwordHash(password), roles: ['admin'] }];
+  return JSON.stringify(accounts);
+}
+
+function resolveApprovals(stored) {
+  const baseUrls = process.env.PDA_M0_AI_ALLOWED_BASE_URLS ?? stored.PDA_M0_AI_ALLOWED_BASE_URLS ?? '';
+  const regions = process.env.PDA_M0_AI_ALLOWED_BEDROCK_REGIONS ?? stored.PDA_M0_AI_ALLOWED_BEDROCK_REGIONS ?? '';
+  return { baseUrls, regions };
+}
+
+function loadDeployment() {
+  const stored = readEnvFile(STATE_PATH);
+  const users = resolveUsers(stored.PDA_M0_HORIZON_USERS);
+  const { baseUrls, regions } = resolveApprovals(stored);
+  writeEnvFile(STATE_PATH, {
+    PDA_M0_HORIZON_USERS: users,
+    PDA_M0_AI_ALLOWED_BASE_URLS: baseUrls,
+    PDA_M0_AI_ALLOWED_BEDROCK_REGIONS: regions,
+  });
+  return { users, baseUrls, regions };
+}
+
+function main() {
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(projectName)) throw new Error('PDA_M0_PROJECT 不是有效的 Docker Compose 项目名');
   const docker = localDocker();
   verifyProjectOwner(docker);
-  const users = [{ username, passwordHash: passwordHash(localPassword()), roles: ['viewer'] }];
-  const composeArgs = ['compose', '--project-name', projectName, '--file', join(root, 'compose.yaml'),
-    'up', '-d', '--build', '--wait', '--wait-timeout', '180'];
-  const result = docker(composeArgs, {
-    envOverrides: { PDA_M0_HORIZON_USERS: JSON.stringify(users), PDA_M0_AGENT_OPTIONS: agentOptions },
+  const deployment = loadDeployment();
+  const result = docker(['compose', '--project-name', projectName, '--file', composeFile,
+    'up', '-d', '--build', '--wait', '--wait-timeout', '240'], {
+    envOverrides: {
+      PDA_M0_HORIZON_USERS: deployment.users,
+      PDA_M0_AI_ALLOWED_BASE_URLS: deployment.baseUrls,
+      PDA_M0_AI_ALLOWED_BEDROCK_REGIONS: deployment.regions,
+      PDA_M0_AGENT_OPTIONS: AGENT_OPTIONS,
+    },
     stdio: 'inherit',
   });
-  if (result.error) {
-    throw result.error;
-  }
+  if (result.error) throw result.error;
   if (result.status === 0) {
-    process.stdout.write(`Horizon: http://127.0.0.1:18081，用户 ${username}，密码文件 .m0/horizon-password\n`);
+    const port = process.env.PDA_M0_HORIZON_PORT ?? '18081';
+    process.stdout.write(`Horizon：http://127.0.0.1:${port}，管理员账号由 PDA_M0_ADMIN_USER 指定（默认 admin）。\n`);
+    if (!deployment.baseUrls) {
+      process.stdout.write('提示：未设置 PDA_M0_AI_ALLOWED_BASE_URLS，AI 管理页无法保存模型地址。\n');
+    }
   }
   process.exitCode = result.status ?? 1;
 }
