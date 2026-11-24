@@ -26,6 +26,8 @@ currentSnapshotId: "SNAPSHOT-M0-G0-1"
 | Unit ID | 类型 | 业务域 | 标题 | Spec路径 | 版本 | SHA256 | 状态 | Owner | 验收Owner | 回滚组 | Baseline状态 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | API-PDA-MONITOR | API | 本地监控 | 本地原生监控底座 | 业务单元/本地原生监控底座/spec.md | 0.1.0 | 6b87637f6a93f3c53bcd0ce7a3c8cafba9eedce35350f313b261139b6065c648 | CURRENT | 监控工程维护方 | 项目方 | M0-LOCAL | BASELINE_ACCEPTED |
+| PDA-PROBE | API | 监控采集 | 证据采集 Agent 侧 | 业务单元/证据采集Agent/spec.md | 0.1.0 | 1f649107a1c2c59bb575d079ba7a0e63069c08709414f8ee95818494daf719a7 | DRAFT | 监控工程维护方 | 项目方 | M1-PROBE | N/A |
+| PDA-INGEST | API | 证据接入 | 证据接入服务 | 业务单元/证据接入服务/spec.md | 0.1.0 | 2e849f89a6efabd5d6726e775b254534fa8e618954d59c3968edc5286ca44104 | DRAFT | 监控工程维护方 | 项目方 | M1-INGEST | N/A |
 
 > 类型只使用 `BILL`、`MASTER`、`REPORT`、`FLOW`、`JOB`、`EVENT`、`API`、`UI`、`SHARED`。状态只使用 `DRAFT`、`REVIEWING`、`CURRENT`、`ACCEPTED`、`SUPERSEDED`、`CANCELLED`。Spec路径必须为 `业务单元/<中文业务名>/spec.md`（Shared 为 `公共能力/<中文能力名>/spec.md`），一个 Unit 只能绑定一个唯一中文目录；不从标题或 Unit ID 推导目录。
 
@@ -43,6 +45,8 @@ currentSnapshotId: "SNAPSHOT-M0-G0-1"
 <!-- specset:dependencies -->
 | 来源Unit | 目标Unit/Shared | 关系 | 强度 | Contract/事件引用 | 失败影响 |
 |---|---|---|---|---|---|
+| PDA-PROBE | API-PDA-MONITOR | 复用 Trace 上下文与 Agent 安装形态，不改其行为 | SOFT | SkyWalking 公开上下文 API | Trace 上下文不可用时证据标 TRACE_MISSING，采集仍可进行 |
+| PDA-INGEST | PDA-PROBE | 消费采集侧证据批次 | HARD | CTR-PROBE-01 与 CTR-INGEST-01 成对 | 采集侧按断链规则本地保留并按限额丢弃，恢复后补传 |
 
 > 强度只使用 `HARD`、`SOFT`。HARD 依赖必须进入同一开发/测试准入影响分析。
 
