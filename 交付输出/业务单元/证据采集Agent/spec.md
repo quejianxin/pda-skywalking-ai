@@ -4,8 +4,8 @@ specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
 unitId: "PDA-PROBE"
 unitType: "API"
-version: "0.2.2"
-previousVersion: "0.2.1"
+version: "0.2.3"
+previousVersion: "0.2.2"
 changeLevel: "PATCH"
 status: "DRAFT"
 title: "证据采集 Agent 侧"
@@ -18,7 +18,7 @@ baselineState: "N/A"
 
 # Spec：证据采集 Agent 侧
 
-> 状态 `DRAFT`。本文件已按 Unit Spec 模板补齐需求分区并登记进 `manifest.md`，G1 未评估。项目方已于 2026-11-24 答复 M1 业务确认清单 18 项：目标环境以 JDK 17 为主、少量 JDK 8，本 Unit 的 JFR 采集范围限定 JDK 11 及以上。本轮 G1 范围仅覆盖本地 Docker 合成（`CONFIRM-M1-04` 与《M1业务确认回复记录》§4）；真实苍穹版本/补丁、部署形态、JVM 启动参数与本地写入目录均为 `TO_CONFIRM`，进入 G2 前由项目方确认，见第 9 章开放问题。G1 范围风险接受记录 `EVD-M1-G1-RISK-ACCEPT` 由控制面登记：批准人项目方、日期 2026-11-24、责任人监控工程维护方、期限 G2 设计评审前、失效条件为目标环境事实变化或进入 G2 设计。接入侧鉴权已由项目方确认（2026-11-24）为 G2 设计输入，`Q-PROBE-04` 在 G2 设计评审前关闭。
+> 状态 `DRAFT`。本文件已按 Unit Spec 模板补齐需求分区并登记进 `manifest.md`；G1 经三轮独立需求质检未通过（第三轮 `BLOCKED`），阻断项按项目方 2026-11-24 答复修订为 0.2.3，待新检查 Run。项目方已于 2026-11-24 答复 M1 业务确认清单 18 项：目标环境以 JDK 17 为主、少量 JDK 8，本 Unit 的 JFR 采集范围限定 JDK 11 及以上。本轮 G1 范围仅覆盖本地 Docker 合成（`CONFIRM-M1-04` 与《M1业务确认回复记录》§4）；真实苍穹版本/补丁、部署形态、JVM 启动参数与本地写入目录均为 `TO_CONFIRM`，进入 G2 前由项目方确认，见第 9 章开放问题。G1 范围风险接受记录 `EVD-M1-G1-RISK-ACCEPT` 由控制面登记：批准人项目方、日期 2026-11-24、责任人监控工程维护方、期限 G2 设计评审前、失效条件为目标环境事实变化或进入 G2 设计。接入侧鉴权已由项目方确认（2026-11-24）为 G2 设计输入，`Q-PROBE-04` 在 G2 设计评审前关闭。
 
 | 项目 | 内容来源 |
 |---|---|
@@ -109,7 +109,7 @@ baselineState: "N/A"
 
 ### 6.3 审计与日志字段
 
-留痕字段：`batchId`、`eventId`、`nodeId`、`instanceId`、`traceId`、`occurredAt`、`eventType`、`nodeStatus`、`exportId`；不记录参数明文与凭据。审计留痕保留期初值 30 天（初值可调），可按 `eventId` 与 `traceId` 查询。
+留痕字段：`batchId`、`eventId`、`nodeId`、`instanceId`、`traceId`、`occurredAt`、`eventType`、`nodeStatus`、`exportId`；不记录参数明文与凭据。审计留痕保留期初值 30 天（初值可调；客户确认未取得，见 `Q-PROBE-11`），可按 `eventId` 与 `traceId` 查询。
 
 ### 6.4 错误码与异常处理
 
@@ -282,7 +282,7 @@ baselineState: "N/A"
 | NFR-PROBE-05 | REQ-PROBE-07 | 安全 | 全部事件与证据包 | 参数与凭据不以明文进入事件、证据包或接入侧；敏感模式命中即拒绝上传；凭据不写入日志 | 敏感值扫描与字节抽样 | 监控工程维护方 |
 | NFR-PROBE-06 | REQ-PROBE-05 | 可用性 | 接入侧或对象存储不可用 | 断链期间业务成功率不低于注入前同负载基线且无请求失败；恢复后 5 分钟内补传完成且记录数一致 | 断开与恢复演练，记录恢复完成时间与记录数 | 监控工程维护方 |
 | NFR-PROBE-07 | REQ-PROBE-03 | 兼容性 | 目标 JDK 11 及以上与 JDK 8 | JDK 11 及以上启用 JFR；JDK 8 不启用 JFR 并标注 JFR_UNSUPPORTED，其余采集按配置继续；两类实例各以同负载、切换前后各 5 分钟且各不少于 1000 请求为测量窗口，业务成功率不低于切换前基线且无请求失败 | JDK 17 与 JDK 8 本地合成各一轮，每轮切换前后同负载各 5 分钟、各不少于 1000 请求，记录 JFR 启停与标注 | 监控工程维护方 |
-| NFR-PROBE-08 | REQ-PROBE-01 | 审计 | 采集事件与开关变更留痕 | 审计字段（batchId、eventId、nodeId、instanceId、traceId、occurredAt、eventType、nodeStatus、exportId）保留期初值 30 天（初值可调），可按 eventId 与 traceId 查询 | 留存到期核对与按字段抽样查询 | 监控工程维护方 |
+| NFR-PROBE-08 | REQ-PROBE-01 | 审计 | 采集事件与开关变更留痕 | 审计字段（batchId、eventId、nodeId、instanceId、traceId、occurredAt、eventType、nodeStatus、exportId）保留期初值 30 天（初值可调；规格初值，客户确认未取得，见 Q-PROBE-11），可按 eventId 与 traceId 查询 | 留存到期核对与按字段抽样查询 | 监控工程维护方 |
 | NFR-PROBE-09 | REQ-PROBE-05 | 限流 | 采集侧出站上报与上传 | 出站并发不超过接入侧并发上限 4；429 与 503 触发全局退避；队列满按 RULE-PROBE-06 丢弃，不阻塞业务线程 | 并发注入与断链演练，核对在途并发与退避行为 | 监控工程维护方 |
 
 #### <a id="spec-unit-requirement-summary"></a>明细：unit:requirement.summary
@@ -314,8 +314,9 @@ baselineState: "N/A"
 | Q-PROBE-06 | REQ-PROBE-01 | 中 | 目标环境允许的本地写入目录与权限 | 未提供；进入 G2 前由项目方确认，磁盘不可写时按 RULE-PROBE-04 降级 | 项目方 | 未指定 | 待确认 |
 | Q-PROBE-07 | REQ-PROBE-10 | 中 | 超时上限 10 分钟与长事务业务语义是否冲突 | 未提供，暂用 10 分钟初值；进入 G2 前由项目方确认或改为按操作配置 | 项目方 | 未指定 | 待确认 |
 | Q-PROBE-08 | ERR-PROBE-01 | 中 | 错误码命名空间是否与苍穹统一编码 | 采用本系统自定命名空间，不占用苍穹应用编码前缀；如需统一编码另行确认 | 项目方 | 未指定 | 待确认 |
-| Q-PROBE-09 | CTR-PROBE-01 | 中 | 缺口区间字段与接入侧的字段对齐 | 本 Unit 新增 gapRanges 并写入 CTR-PROBE-01 字段映射；对端 CTR-INGEST-01 字段表登记与接收方式由接入侧单元变更承接，未对齐前接入侧不接收、不展示，缺口区间仅在采集侧可读；G2 前由监控工程维护方与接入侧书面确认 | 监控工程维护方 | 未指定 | 待确认 |
+| Q-PROBE-09 | CTR-PROBE-01 | 中 | 缺口区间字段与接入侧的字段对齐 | 本 Unit 新增 gapRanges 并写入 CTR-PROBE-01 字段映射；对端 CTR-INGEST-01 字段表登记与接收方式由接入侧单元变更承接，未对齐前接入侧不接收、不展示，缺口区间仅在采集侧可读；G2 前由监控工程维护方与接入侧书面确认 | 监控工程维护方 | 进入 G2 前 | 待确认 |
 | Q-PROBE-10 | REQ-PROBE-01 | 高 | 目标苍穹版本/补丁、部署形态与 JVM 启动参数 | 未提供；本轮 G1 仅覆盖本地 Docker 合成，范围风险按 EVD-M1-G1-RISK-ACCEPT 接受（批准人项目方、日期 2026-11-24、责任人监控工程维护方、期限 G2 设计评审前、失效条件为目标环境事实变化或进入 G2 设计）；进入 G2 前由项目方确认 | 项目方 | 未指定 | 待确认 |
+| Q-PROBE-11 | NFR-PROBE-08 | 中 | 采集侧审计留痕保留期 30 天是否有客户依据 | 规格初值，客户确认未取得；G1 按 30 天初值可调执行，进入 G2 前由项目方确认或按确认值调整 | 项目方 | 未指定 | 待确认 |
 
 #### <a id="spec-unit-traceability-links"></a>明细：unit:traceability.links
 <!-- unit:traceability.links -->
@@ -331,7 +332,7 @@ baselineState: "N/A"
 | CHG-M1-PROBE-REQ | RUN-M1-REQ-20261124 | MINOR | N/A | 0.1.0 | 2026-11-24 | 全部分区 | 形成 M1 采集侧需求候选，并按独立质检修正契约断链、状态语义与脱敏口径 | 文档候选，无实现可回滚 | 未确认 |
 | CHG-M1-PROBE-CONFIRM | RUN-M1-CONFIRM-20261124 | MINOR | 0.1.0 | 0.2.0 | 2026-11-24 | unit:requirement.objectives、unit:scenario.bdd、unit:requirement.summary、unit:requirement.clarifications | 按项目方 M1 业务确认清单 18 项答复回填确认字段，并把 JFR 采集范围限定为 JDK 11 及以上 | 候选文档，可回到 0.1.0 候选 | 已确认 |
 | CHG-M1-PROBE-QA2 | RUN-M1-QA2-20261124 | PATCH | 0.2.0 | 0.2.1 | 2026-11-24 | 全部分区 | 按独立质检结论 RUN-M1-QA2-PROBE-20261124 加固：限定 G1 为本地合成、统一跨系统时序、补充队列边界、覆盖与缺口口径、并发作用域、PARTIAL 与磁盘异常、JDK 8 兼容、鉴权可验收行为、限流与追溯一致性 | 候选文档，可回到 0.2.0 候选 | 文档内部一致性修订，未变更已确认业务结论；业务范围变更以项目方书面确认为准 |
-| CHG-M1-PROBE-QA3 | RUN-M1-QA3-REWORK-20261124 | PATCH | 0.2.1 | 0.2.2 | 2026-11-24 | unit:requirement.rules、unit:scenario.bdd、unit:verification.conditions、unit:requirement.nfr、unit:requirement.clarifications、unit:contract.catalog、unit:contract.errors、unit:contract.fields、unit:requirement.sequence-diagram、unit:requirement.flowchart、unit:traceability.links、unit:changeHistory | 按第二轮独立质检 R2-01～R2-11 修订：统一 `413` 处置、修正重试耗尽与 JFR 降级图示、去重追溯、补 `TCOND-PROBE-19`；按项目方书面答复把鉴权定位为 G2 设计输入并引用 G1 范围风险接受 `EVD-M1-G1-RISK-ACCEPT` | 候选文档，可回到 0.2.1 候选 | 项目方 2026-11-24 书面答复（鉴权 G2 设计输入、G1 仅本地 Docker 合成） |
+| CHG-M1-PROBE-QA4 | RUN-M1-QA4-REWORK-20261124 | PATCH | 0.2.2 | 0.2.3 | 2026-11-24 | unit:scenario.bdd、unit:contract.errors、unit:contract.catalog、unit:requirement.nfr、unit:requirement.clarifications、unit:changeHistory | 按第三轮独立质检：项目方确认 `BDD-PROBE-16..21`（`CONFIRM-M1-22`）；`ERR-PROBE-07` 单个证据包超 200 MB 统一为丢弃并计数（`CONFIRM-M1-23`）；采集侧审计保留 30 天标注为规格初值并登记 `Q-PROBE-11`；`Q-PROBE-09` 期限统一为 G2 前 | 候选文档，可回到 0.2.2 候选 | 项目方 2026-11-24 答复（确认 6 个验收场景；200 MB 超限处置取丢弃并计数） |
 
 ## A6. 按需分区片段
 
@@ -457,7 +458,7 @@ baselineState: "N/A"
 | CTR-PROBE-01 | OP-PROBE-01 | ERR-PROBE-04 | 429 | OVERLOAD | 接入侧并发或体积超限 | 过载，稍后重试 | 是 | 退避后重发 | batchId | SRC-M1-SPEC |
 | CTR-PROBE-01 | OP-PROBE-01 | ERR-PROBE-05 | 503 | STORAGE_UNAVAILABLE | 存储不可用 | 接入侧暂不可用 | 是 | 本地保留并按退避重试 | batchId | SRC-M1-SPEC |
 | CTR-PROBE-02 | OP-PROBE-02 | ERR-PROBE-06 | 400 | CHECKSUM_MISMATCH | 上传校验和与对象不一致 | 对象校验失败 | 否 | 重新生成证据包后重传 | objectKey | SRC-M1-SPEC |
-| CTR-PROBE-02 | OP-PROBE-02 | ERR-PROBE-07 | 413 | OBJECT_TOO_LARGE | 单个证据包超过 200 MB | 证据包过大 | 否 | 按配置缩小录制窗口后重试 | objectKey | SRC-M1-SPEC |
+| CTR-PROBE-02 | OP-PROBE-02 | ERR-PROBE-07 | 413 | OBJECT_TOO_LARGE | 单个证据包超过 200 MB | 证据包过大 | 否 | 丢弃并计数 | objectKey | SRC-M1-SPEC |
 | CTR-PROBE-02 | OP-PROBE-02 | ERR-PROBE-08 | 401 | UNAUTHENTICATED | 凭据缺失或无效 | 未认证 | 否 | 停止上传并计数 | objectKey | SRC-M1-SPEC |
 | CTR-PROBE-02 | OP-PROBE-02 | ERR-PROBE-09 | 429 | OVERLOAD | 对象存储限额触发 | 过载，稍后重试 | 是 | 退避后重传 | objectKey | SRC-M1-SPEC |
 | CTR-PROBE-01 | OP-PROBE-01 | ERR-PROBE-10 | 403 | FORBIDDEN | 凭据有效但无上报权限 | 无权限 | 否 | 停止上报并计数 | batchId | SRC-M1-SPEC |
