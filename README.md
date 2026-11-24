@@ -24,7 +24,7 @@ node deploy/local.mjs
 
 脚本构建模拟镜像并运行 JUnit，随后等待六个容器健康。首次启动需要下载镜像和 Maven 依赖。每个 Docker 环境只运行一套 `pda-m0`；端口 `18080`、`18081`、`12800` 必须空闲。
 
-- [Horizon](http://127.0.0.1:18081)：账号 `pda-local`，角色 `viewer`。密码在本地 `.m0/horizon-password`，不在控制台输出。
+- [Horizon](http://127.0.0.1:18081)：默认管理员 `admin`，口令 `admin`，仅绑定本机回环地址。可用 `PDA_M0_ADMIN_USER`、`PDA_M0_ADMIN_PASSWORD` 覆盖；默认口令只用于本地调试，不得用于共享或对外环境。
 - [模拟审核](http://127.0.0.1:18080/orders/audit?delayMs=1237)：成功时在响应头返回 `X-Trace-Id`。
 - [OAP 健康接口](http://127.0.0.1:12800/healthcheck)：HTTP 200 表示查询服务健康，不代表业务链路已完整上报。
 
@@ -54,7 +54,7 @@ npm install --prefix .m0/browser-test --no-save playwright@1.59.1
 NODE_PATH="$PWD/.m0/browser-test/node_modules" node tests/m0_horizon.cjs "$TRACE_ID"
 ```
 
-将 `TRACE_ID` 设为最近一次冒烟打印的 ID。浏览器脚本检查匿名查询和错误口令被拒绝，随后以查看员身份查找同一条链路。
+将 `TRACE_ID` 设为最近一次冒烟打印的 ID。浏览器脚本检查匿名查询和错误口令被拒绝，随后以默认管理员 `admin` 登录并查找同一条链路。
 
 以下验收会临时停止**本地** OAP，并重建两个模拟服务。不要与其他验收并行执行：
 
@@ -64,7 +64,7 @@ python3 tests/m0_resilience.py
 
 验证 OAP 断链时业务正常、恢复后新 Trace 可查，以及不加载 Agent 时业务正常且不再返回 Trace ID。脚本尝试恢复原配置；若进程被强制杀死，重新执行 `node deploy/local.mjs` 可恢复本地栈。两种模式分别预热 30 次后测量 100 次串行请求的延迟 P50、P95。该测量包含 HTTP、JDBC 与 Docker 转发开销，不是生产容量或性能预算验证。实测数据见[本地验收记录](docs/m0-validation.md)。
 
-停止服务（保留 BanyanDB 观测卷和本地登录密码）：
+停止服务（保留 BanyanDB 观测卷）：
 
 ```bash
 docker compose stop

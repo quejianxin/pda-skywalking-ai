@@ -1,10 +1,9 @@
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
-const { join } = require('node:path');
 const { chromium } = require('playwright');
 
 const HORIZON = 'http://127.0.0.1:18081';
-const USERNAME = 'pda-local';
+const USERNAME = process.env.PDA_M0_ADMIN_USER ?? 'admin';
+const PASSWORD = process.env.PDA_M0_ADMIN_PASSWORD ?? 'admin';
 const UI_TIMEOUT_MS = 15_000;
 
 async function verifyAuth(page) {
@@ -17,12 +16,11 @@ async function verifyAuth(page) {
 
   await page.goto(HORIZON);
   await page.locator('input[type=text]').fill(USERNAME);
-  const password = readFileSync(join(__dirname, '..', '.m0', 'horizon-password'), 'utf8');
-  await page.locator('input[type=password]').fill(password);
+  await page.locator('input[type=password]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByRole('heading', { name: 'Services Dashboard' }).waitFor();
-  await page.getByRole('link', { name: /pda-local\s*viewer/ }).waitFor();
-  process.stdout.write('PASS Horizon 拒绝匿名查询及错误口令，允许查看员登录\n');
+  await page.getByRole('link', { name: /admin/i }).first().waitFor();
+  process.stdout.write('PASS Horizon 拒绝匿名查询及错误口令，允许管理员登录\n');
 }
 
 async function verifyTrace(page, traceId) {
@@ -44,7 +42,7 @@ async function verifyTrace(page, traceId) {
   assert.ok(trace.spans.length && trace.spans.every((span) => span.traceId === traceId), '链路混入了其他请求');
   await page.getByText('GET:/orders/audit', { exact: true }).first().click();
   await page.getByText('GET:/internal/audit', { exact: true }).first().waitFor();
-  process.stdout.write(`PASS Horizon 查看员查到同一 Trace ${traceId} 的两段服务调用\n`);
+  process.stdout.write(`PASS Horizon 管理员查到同一 Trace ${traceId} 的两段服务调用\n`);
 }
 
 async function main() {

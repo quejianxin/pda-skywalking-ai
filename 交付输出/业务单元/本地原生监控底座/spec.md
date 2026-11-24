@@ -4,9 +4,9 @@ specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
 unitId: "API-PDA-MONITOR"
 unitType: "API"
-version: "0.1.0"
-previousVersion: "N/A"
-changeLevel: "INITIAL"
+version: "0.1.1"
+previousVersion: "0.1.0"
+changeLevel: "PATCH"
 status: "CURRENT"
 title: "本地原生监控底座"
 owner: "监控工程维护方"
@@ -20,7 +20,7 @@ baselineState: "BASELINE_ACCEPTED"
 
 | 项目 | 结论 |
 |---|---|
-| 文档 | `API-PDA-MONITOR` v0.1.0；确认日期 2026-11-24 |
+| 文档 | `API-PDA-MONITOR` v0.1.1；确认日期 2026-11-24（v0.1.1 仅修订本地 Horizon 默认管理员口径） |
 | 职责 | 本地构建运行：监控工程维护方；本基线范围确认：项目方 |
 | 计划 | 本版只冻结现状，无开发任务，不派生 `plan.md` |
 
@@ -28,7 +28,7 @@ baselineState: "BASELINE_ACCEPTED"
 
 ### 0.1 一句话说明
 
-维护方可用 Docker 启动仅使用合成数据的 M0，从一次模拟审核观察跨服务 HTTP 与 JDBC 调用，在 Horizon 以查看员身份查同一 Trace；已有原生 Profiling 和本地探针回退。此冻结不改变代码和运行行为。
+维护方可用 Docker 启动仅使用合成数据的 M0，从一次模拟审核观察跨服务 HTTP 与 JDBC 调用，在 Horizon 以本地管理员身份查同一 Trace；已有原生 Profiling 和本地探针回退。v0.1.1 只调整本地默认账号，不改变业务行为。
 
 ### 0.2 系统全景
 
@@ -42,7 +42,7 @@ flowchart LR
     Web -->|观测数据| Oap[SkyWalking OAP]
     Service -->|观测数据| Oap
     Oap -->|读写观测数据| Store[(BanyanDB)]
-    Viewer[本地查看员] -->|登录并查询 Trace| Ui[Horizon]
+    Admin[本地管理员] -->|登录并查询 Trace| Ui[Horizon]
     Ui -->|调用查询接口| Oap
 ```
 
@@ -121,7 +121,7 @@ M0 用 JDK 17/Tomcat 模拟真实系统的多进程调用形态，核验原生�
 
 ## 3. 用户与场景
 
-维护方构建、启停和测试同目录本地 Docker 栈；查看员 `pda-local` 在 Horizon 的 **Trace inspect → Trace ID** 输入本次链路 ID 查询。错误口令或匿名查询被拒绝；本地配置没有管理员账号。测试者只能提交合成延时，失败按 HTTP 状态区分。
+维护方构建、启停和测试同目录本地 Docker 栈；默认本地管理员 `admin`（默认口令 `admin`，可用 `PDA_M0_ADMIN_USER`、`PDA_M0_ADMIN_PASSWORD` 覆盖）在 Horizon 的 **Trace inspect → Trace ID** 输入本次链路 ID 查询。错误口令或匿名查询被拒绝；Horizon 只绑定本机回环，默认口令仅用于本地调试。测试者只能提交合成延时，失败按 HTTP 状态区分。
 
 ## 4. 功能需求
 
@@ -138,13 +138,13 @@ M0 的运行边界是本地 Unix socket、仅回环发布三端口、临时库�
 | `GET /orders/audit?delayMs=1237` | 本地回环合成请求；成功为 200、`{"audited":true}`，有有效探针上下文时附 `X-Trace-Id`。 | 400：参数无效；404：角色不匹配；502：下游调用失败。 |
 | `GET /internal/audit?delayMs=1237` | 容器间使用，成功为 200；`delayMs` 转成秒作为 JDBC 绑定值。 | 角色不匹配 404、参数无效 400、数据库失败或无结果 503。无宿主端口。 |
 | `GET /health` | 两个模拟应用的健康探针，返回 200。 | 不表示链路已上报或业务可用性达标。 |
-| OAP `/graphql` 与 Horizon | OAP 原生 Trace/Profiling；Horizon 使用查看员凭据查询，匿名或错误口令 401。 | OAP 无应用认证，只用于本机；未约定新的 PDA 接口、持久化模式或兼容版本。 |
+| OAP `/graphql` 与 Horizon | OAP 原生 Trace/Profiling；Horizon 使用本地管理员凭据查询，匿名或错误口令 401。 | OAP 无应用认证，只用于本机；未约定新的 PDA 接口、持久化模式或兼容版本。 |
 
 模拟应用记录调用失败或查询失败，不新增审计表。Trace 使用原生 Trace/Segment/Span 标识关联；PG 临时数据与 BanyanDB 观测数据分离，不提交凭据或运行文件。
 
 ## 7. 验收标准
 
-本版未新定义 BDD/TCOND。作为已确认现状的可复核条件：合法合成审核须能按同一 Trace 关联 Web、下游和 JDBC；非法参数须被拒绝；查看员可查同一链路而匿名不可查；按原入口触发 Profiling 可找到审核堆栈；断开本地 OAP 不影响合成审核，恢复后新 Trace 可查，撤探针时不发 Trace ID。对应脚本及实际结果见[远程克隆验收记录](../../项目级材料/执行证据/M0远程克隆验收.md)。
+本版未新定义 BDD/TCOND。作为已确认现状的可复核条件：合法合成审核须能按同一 Trace 关联 Web、下游和 JDBC；非法参数须被拒绝；本地管理员可查同一链路而匿名不可查；按原入口触发 Profiling 可找到审核堆栈；断开本地 OAP 不影响合成审核，恢复后新 Trace 可查，撤探针时不发 Trace ID。对应脚本及实际结果见[远程克隆验收记录](../../项目级材料/执行证据/M0远程克隆验收.md)。
 
 ## 8. 约束与假设
 
@@ -160,6 +160,8 @@ M0 的运行边界是本地 Unix socket、仅回环发布三端口、临时库�
 ## 10. 变更记录
 
 2026-11-24，项目方确认本地 M0 现状候选与单元边界；首次冻结 v0.1.0，无源码和配置变更。
+
+2026-11-24，按使用方指令把本地 Horizon 默认账号改为 `admin`、默认口令 `admin`，删除私有口令文件与查看员角色；启动器与浏览器验收同步调整并实测通过，升版 v0.1.1。
 
 ## 附录：结构化事实明细
 
@@ -182,7 +184,7 @@ M0 的运行边界是本地 Unix socket、仅回环发布三端口、临时库�
 | Baseline ID | 入口/对象 | 当前行为 | 扩展点 | 依赖 | Evidence ID | 置信度 | 知识缺口 |
 |---|---|---|---|---|---|---|---|
 | BL-M0-BOOT | Compose / 启动器 | 六服务本机运行；三端口回环，DB 临时且不映射 | 固定镜像、环境变量、受限用户 | Docker、Node | EVD-M0-COMPOSE、EVD-M0-CLONE | high | 真实服务器未验证 |
-| BL-M0-TRACE | 模拟审核/原生查询 | 跨进程 Trace 含 JDBC；无绑定值；查看员按 ID 查询 | 原生 Agent 插件及查询接口 | SkyWalking、BanyanDB、Horizon | EVD-M0-TRACE、EVD-M0-CLONE | high | 真实苍穹 RPC 和 SQL 未验证 |
+| BL-M0-TRACE | 模拟审核/原生查询 | 跨进程 Trace 含 JDBC；无绑定值；本地管理员按 ID 查询 | 原生 Agent 插件及查询接口 | SkyWalking、BanyanDB、Horizon | EVD-M0-TRACE、EVD-M0-CLONE | high | 真实苍穹 RPC 和 SQL 未验证 |
 | BL-M0-PROFILE | 原生 Profiling | 手工创建短任务，取同 Trace 的审核堆栈 | 原生 Profiling API | SkyWalking Agent、OAP | EVD-M0-TRACE、EVD-M0-CLONE | high | 无 JFR 事前证据 |
 | BL-M0-RECOVERY | 本地 OAP 与模拟 JVM | 断链期业务继续，恢复后新链路可查；可关闭和恢复探针 | 本地 Compose 控制 | Docker、SkyWalking | EVD-M0-RECOVERY、EVD-M0-CLONE | high | 不代表 PDA 断链计数或生产回退 |
 
@@ -199,3 +201,4 @@ M0 的运行边界是本地 Unix socket、仅回环发布三端口、临时库�
 | CHG ID | Run ID | 版本级别 | 前版本 | 当前版本 | 时间 | 目标分区 | 原因 | 回滚影响 | 用户确认 |
 |---|---|---|---|---|---|---|---|---|---|
 | CHG-PDA-M0-G0 | RUN-M0-G0-20261124 | INITIAL | N/A | 0.1.0 | 2026-11-24 | 现状 | 首次冻结本地 M0 | 无运行变更；本地代码锚点 m0-local-v0.1.0 | EVD-M0-G0-CONFIRM |
+| CHG-PDA-M0-ADMIN | RUN-M1-ADMIN-DEFAULT-20261124 | PATCH | 0.1.0 | 0.1.1 | 2026-11-24 | 现状 | 本地 Horizon 默认管理员改为 admin，删除私有口令文件 | 回滚：恢复查看员 `pda-local` 与口令文件生成，重新执行浏览器验收 | 使用方指令（2026-11-24） |

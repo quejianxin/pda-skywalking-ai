@@ -1,14 +1,13 @@
 import { spawnSync } from 'node:child_process';
 import * as crypto from 'node:crypto';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync,
-  realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
-const passwordPath = join(root, '.m0', 'horizon-password');
 const projectName = 'pda-m0';
-const username = 'pda-local';
+const username = process.env.PDA_M0_ADMIN_USER ?? 'admin';
+const password = process.env.PDA_M0_ADMIN_PASSWORD ?? 'admin';
 const agentOptions = '-javaagent:/skywalking/agent/skywalking-agent.jar';
 const ownerTemplate = '{{.Label "com.docker.compose.project.working_dir"}}';
 
@@ -46,37 +45,6 @@ function verifyProjectOwner(docker) {
   }
 }
 
-function verifyPrivate(stats, isExpectedType, name) {
-  if (!isExpectedType || stats.uid !== process.getuid() || (stats.mode & 0o077) !== 0) {
-    throw new Error(`${name}必须由当前用户独占，且不得使用符号链接`);
-  }
-}
-
-function localPassword() {
-  const directory = dirname(passwordPath);
-  mkdirSync(directory, { recursive: true, mode: 0o700 });
-  const directoryStats = lstatSync(directory);
-  verifyPrivate(directoryStats, directoryStats.isDirectory(), '本地凭据目录');
-  if (!existsSync(passwordPath)) {
-    writeFileSync(passwordPath, crypto.randomBytes(24).toString('base64url'), { flag: 'wx', mode: 0o600 });
-  }
-  const descriptor = openSync(passwordPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const fileStats = fstatSync(descriptor);
-    verifyPrivate(fileStats, fileStats.isFile(), '本地口令文件');
-    if (fileStats.size !== 32) {
-      throw new Error('本地凭据文件长度无效');
-    }
-    const password = readFileSync(descriptor, 'utf8');
-    if (!/^[\w-]{32}$/.test(password)) {
-      throw new Error('本地凭据文件内容无效');
-    }
-    return password;
-  } finally {
-    closeSync(descriptor);
-  }
-}
-
 function passwordHash(password) {
   const memory = 65_536;
   const passes = 3;
@@ -93,7 +61,7 @@ function main() {
   }
   const docker = localDocker();
   verifyProjectOwner(docker);
-  const users = [{ username, passwordHash: passwordHash(localPassword()), roles: ['viewer'] }];
+  const users = [{ username, passwordHash: passwordHash(password), roles: ['admin'] }];
   const composeArgs = ['compose', '--project-name', projectName, '--file', join(root, 'compose.yaml'),
     'up', '-d', '--build', '--wait', '--wait-timeout', '180'];
   const result = docker(composeArgs, {
@@ -104,7 +72,7 @@ function main() {
     throw result.error;
   }
   if (result.status === 0) {
-    process.stdout.write(`Horizon: http://127.0.0.1:18081，用户 ${username}，密码文件 .m0/horizon-password\n`);
+    process.stdout.write(`Horizon: http://127.0.0.1:18081，管理员 ${username}（默认口令 admin，可用 PDA_M0_ADMIN_USER / PDA_M0_ADMIN_PASSWORD 覆盖）\n`);
   }
   process.exitCode = result.status ?? 1;
 }

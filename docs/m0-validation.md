@@ -16,6 +16,19 @@
 
 链路冒烟 Trace ID：`ee0ad3b679354fba9089e11b9591d900.46.17954911541720001`。浏览器查询证据：`a87d0ef1f3b84ba5a2cc657739f49fb6.41.17954908146610001`。探针恢复后 Trace ID：`c3a474f22482439089dd2fed7690f4e6.40.17954912395930001`。原生 Profiling Trace ID：`c3a474f22482439089dd2fed7690f4e6.47.17954912843770027`。ID 只在该本地观测卷与保留周期内有效。
 
+### 默认管理员变更复验（2026-11-24）
+
+本地 Horizon 默认账号由查看员 `pda-local` 改为管理员 `admin`、默认口令 `admin`，删除私有口令文件；`PDA_M0_ADMIN_USER`、`PDA_M0_ADMIN_PASSWORD` 可覆盖。重新执行 `node deploy/local.mjs` 后复验：
+
+| 验收项 | 结果 | 观察到的证据 |
+| --- | --- | --- |
+| 账号注入 | PASS | Horizon 容器环境变量含 `admin`、角色 `admin` |
+| 登录与鉴权 | PASS | `POST /api/auth/login` 以 admin/admin 返回 200；错误口令返回 401；匿名 `POST /api/explore/query` 返回 401；`/api/auth/me` 返回 `roles: ["admin"]`、`verbs: ["*"]` |
+| 浏览器查询 | PASS | Playwright 以 admin/admin 登录后可展开同一 Trace `1d34e9ad9adf496eb1a1a158020bdf74.39.17955100997970003` 的两段调用 |
+
+默认口令只用于本机回环调试，不得用于共享、UAT 或生产环境。
+
+
 ## 请求延迟对照
 
 每种模式在各自启动后预热 30 次，以 100 次串行 `delayMs=0` 请求测量宿主侧端到端延迟。Agent 加载时采样率为 100%，不触发慢请求 Profiling。

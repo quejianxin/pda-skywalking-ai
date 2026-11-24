@@ -2,7 +2,7 @@
 schemaVersion: "5.0"
 specSetId: "SPECSET-PDA-COSMIC7"
 documentId: "CTX-PROJECT"
-version: "0.1.0"
+version: "0.1.1"
 status: "CURRENT"
 title: "金蝶云苍穹 7.0 性能诊断平台"
 owner: "监控工程维护方"
@@ -38,7 +38,7 @@ owner: "监控工程维护方"
 | 角色ID | 角色 | 职责 | 审批责任 |
 |---|---|---|---|
 | ROLE-PDA-LOCAL-OPERATOR | 监控工程维护方 | 负责 M0 构建、运行和回退 | 仅负责本地范围，不代表生产负责人 |
-| ROLE-PDA-LOCAL-VIEWER | Horizon 查看员 | 查看原生链路和服务信息 | 无配置审批 / 写权限 |
+| ROLE-PDA-LOCAL-ADMIN | Horizon 本地管理员 | 以默认管理员身份查看原生链路和服务信息 | 无配置审批 / 写权限；默认口令仅本地调试 |
 | ROLE-PDA-ACCEPTANCE | 项目验收方 | 确认交付范围和基线边界 | 本轮只确认 M0 本地基线 |
 
 ## 5. 环境与生产控制
@@ -52,7 +52,7 @@ owner: "监控工程维护方"
 <!-- specset:context.servers -->
 | 环境ID | 类型（本地调试/测试/UAT/生产） | baseUrl | 端口 | 租户/数据中心 | MC 地址 | 登录用户 | 凭据引用（不写明文） | 用途限定 | 状态 |
 |---|---|---|---|---|---|---|---|---|---|
-| ENV-PDA-M0 | 本地调试 | http://127.0.0.1 | OAP 12800、Horizon 18081、模拟 Web 18080 | 不适用：模拟应用 | 不适用 | pda-local（仅 Horizon） | 启动器创建本地私有口令文件 | 本机模拟；OAP 端口无登录校验，不外露 | 已验证 |
+| ENV-PDA-M0 | 本地调试 | http://127.0.0.1 | OAP 12800、Horizon 18081、模拟 Web 18080 | 不适用：模拟应用 | 不适用 | admin（仅 Horizon） | 默认口令 admin，可用 `PDA_M0_ADMIN_USER`/`PDA_M0_ADMIN_PASSWORD` 覆盖 | 本机模拟；OAP 端口无登录校验，不外露；默认口令不得用于共享或对外环境 | 已验证 |
 | ENV-PDA-COSMIC | 测试/UAT | 未提供 | 未提供 | 未提供 | 未提供 | 未提供 | 未提供 | 实际构建与环境授权待验证 | NOT_RUN |
 
 ## 7. 公共接口调用规范
