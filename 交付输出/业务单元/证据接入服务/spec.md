@@ -4,8 +4,8 @@ specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
 unitId: "PDA-INGEST"
 unitType: "API"
-version: "0.2.1"
-previousVersion: "0.2.0"
+version: "0.2.2"
+previousVersion: "0.2.1"
 changeLevel: "PATCH"
 status: "DRAFT"
 title: "证据接入服务"
@@ -18,13 +18,13 @@ baselineState: "N/A"
 
 # Spec：证据接入服务
 
-> 状态 `DRAFT`。本文件已按 Unit Spec 模板补齐需求分区并登记进 `manifest.md`。项目方已于 2026-11-24 答复 M1 业务确认清单 18 项，存储沿用现有 PostgreSQL 与 S3 兼容存储（`CONFIRM-M1-03`）。本轮 G1 只覆盖本地 Docker 合成（`CONFIRM-M1-04`）；部署位置、运行形态与目标苍穹版本/补丁标 `TO_CONFIRM`，进入 G2 前由项目方确认，责任人=项目方，本文件不声明 G1 已通过。租户隔离本轮按单租户、实例标识分区（`Q-INGEST-04`），隔离模型作为设计阶段输入登记。
+> 状态 `DRAFT`。本文件已按 Unit Spec 模板补齐需求分区并登记进 `manifest.md`。项目方已于 2026-11-24 答复 M1 业务确认清单 18 项，存储沿用现有 PostgreSQL 与 S3 兼容存储（`CONFIRM-M1-03`）。项目方 2026-11-24 书面确认：G1 只覆盖本地 Docker 合成（`CONFIRM-M1-04`），真实苍穹版本/补丁、部署位置与运行形态结转 G2，风险接受记录 `EVD-M1-G1-RISK-ACCEPT`（批准人=项目方，责任人=监控工程维护方，期限=G2 设计评审前）；租户隔离按单租户假设（`Q-INGEST-04`），接入端按单租户部署与数据模型设计，多租户能力不在 M1 范围；鉴权为 G2 设计输入，不在 G1 验收范围，上传 `401`/`403` 接口约定保留（`Q-INGEST-03`）。本文件不声明 G1 已通过。
 
 | 项目 | 内容来源 |
 |---|---|
 | 文档 ID、版本、状态 | 本文 frontmatter 的 unitId、version、status |
 | 负责人 / 评审人 | 负责人：监控工程维护方；验收负责人：项目方；评审记录见第 10 章 |
-| 更新日期 | 2026-11-24（0.2.1 按独立需求质检结论加固；确认字段沿用 2026-11-24 项目方答复） |
+| 更新日期 | 2026-11-24（0.2.2 按第二轮独立需求质检结论加固；确认字段沿用 2026-11-24 项目方答复） |
 | 对应计划 | 未生成 `plan.md`；进入设计阶段后派生 |
 
 ## 0. 概述与核心逻辑
@@ -41,11 +41,11 @@ baselineState: "N/A"
 
 1. 采集侧先按 `CTR-INGEST-03` 上传证据包，再按 `CTR-INGEST-01` 提交批次（`REQ-INGEST-04`、`RULE-INGEST-06`）。
 2. 批次到达后校验必填字段与枚举；批头校验失败写入一条 `REJECTED` 批次记录且事件数为 0，返回 `400 BAD_BATCH`（`RULE-INGEST-01`）。
-3. 同 `batchId` 已存在且首次为 `PERSISTED` 或 `PARTIAL` 时返回首次结果，不重复写入；首次仍在 `RECEIVED` 时最多等待 5 秒，超时返回 `202` 与首次当前状态（`RULE-INGEST-02`）。`REJECTED` 批次允许同 `batchId` 重发，重发以新批次记录覆盖原记录（`ST-INGEST-04`）。
+3. 同 `batchId` 已存在且首次为 `PERSISTED` 或 `PARTIAL` 时返回首次结果，不重复写入；首次仍在 `RECEIVED` 时最多等待 5 秒，超时返回 `202` 与首次当前状态（`RULE-INGEST-02`）。`REJECTED` 批次允许同 `batchId` 重发；重发以同一 `batchId` 的新记录覆盖原记录，不追加第二条记录，覆盖后同 `batchId` 只有一条记录（`ST-INGEST-08`）。
 4. 事件按 `eventId` 去重，按 `nodeId` 更新节点最新状态并追加历史行；首个 `nodeId` 事件直接插入首条状态与历史行（`RULE-INGEST-03`、`RULE-INGEST-04`）。
 5. 单条事件校验失败且至少一条事件合法时，其余事件落库，批次置 `PARTIAL` 并在响应列出失败项（`RULE-INGEST-05`）。
 6. 全部事件非法时返回 `400 BAD_BATCH`，批次置 `REJECTED`，`acceptedCount=0`，`rejectedEvents` 列出全部失败事件（`RULE-INGEST-15`）。
-7. 存储不可用时整批回滚并返回 `503`：保留一条 `REJECTED` 批次记录且不保留事件记录，由采集侧按重试参数重发（`RULE-INGEST-12`）。
+7. 存储不可用时整批回滚并返回 `503`，不保留事件记录：元数据库不可用时批次无法落库，不写入任何批次记录，由采集侧按重试参数重发；对象存储不可用或处理超过 30 秒时，已写入的 `RECEIVED` 批次记录保持原状态，由滞留补偿规则处置（`RULE-INGEST-09`、`RULE-INGEST-12`、`RULE-INGEST-17`）。`REJECTED` 只由可在元数据库落库的失败判定产生（批头或事件校验失败、全部事件非法、`RECEIVED` 滞留超 5 分钟），存储不可用不产生 `REJECTED`。
 
 ### 0.4 调用时序
 
@@ -53,7 +53,7 @@ baselineState: "N/A"
 
 ### 0.5 重试与超时规则
 
-单批处理上限 30 秒；超过上限整批回滚并返回 `503`，保留 `REJECTED` 批次记录但不保留事件记录。调用方对 `429`、`503` 与查询硬超时 `503` 重试，初值为最多 3 次、指数退避 1/2/4 秒（可调），超过上限即丢弃并计数；对 `400`、`401`、`403`、`413` 不重试（与 `CTR-PROBE-01` 对齐）。重复 `batchId` 与重复 `eventId` 均由本服务短路；`REJECTED` 批次按 `ST-INGEST-04` 允许同 `batchId` 重发并以新记录覆盖。
+单批处理上限 30 秒；超过上限整批回滚并返回 `503`，不保留事件记录，已写入的 `RECEIVED` 批次记录保持原状态并由滞留补偿处置。调用方对 `429`、`503` 与查询硬超时 `503` 重试，初值为最多 3 次、指数退避 1/2/4 秒（可调），超过上限即丢弃并计数；对 `400`、`401`、`403`、`413` 不重试（与 `CTR-PROBE-01` 对齐）。重复 `batchId` 与重复 `eventId` 均由本服务短路；`REJECTED` 批次按 `ST-INGEST-08` 允许同 `batchId` 重发，以同一 `batchId` 的新记录覆盖原记录，不追加记录。
 
 ### 0.6 限流与并发规则
 
@@ -61,7 +61,7 @@ baselineState: "N/A"
 
 ### 0.7 状态流转与熔断规则
 
-批次状态为 `RECEIVED`、`PERSISTED`、`PARTIAL`、`REJECTED`、`EXPIRED`。`RECEIVED` 是处理中的瞬时状态；处理完成转 `PERSISTED`（全部成功）、`PARTIAL`（部分失败）或 `REJECTED`（批头校验失败、全部事件非法、超时回滚或存储失败）。`RECEIVED` 超过 5 分钟未完成时由系统按失败置 `REJECTED` 并计入拒收数（`RULE-INGEST-17`）。留存到期后 `PERSISTED`、`PARTIAL`、`REJECTED` 均可转 `EXPIRED` 并删除对象，`RECEIVED` 不得直接转 `EXPIRED`。状态只向前推进，不回退。`REJECTED` 记录保留批次头与拒收原因、不保留事件记录；同 `batchId` 重发时以新批次记录覆盖原记录，属于记录替换而非状态回退。`batchId` 全局唯一，不按日期重置。熔断不适用：本 Unit 无熔断器。
+批次状态为 `RECEIVED`、`PERSISTED`、`PARTIAL`、`REJECTED`、`EXPIRED`。`RECEIVED` 是处理中的瞬时状态；处理完成转 `PERSISTED`（全部成功）、`PARTIAL`（部分失败）或 `REJECTED`（批头校验失败、全部事件非法）。`RECEIVED` 超过 5 分钟未完成时由独立的 1 分钟超时扫描按失败置 `REJECTED` 并计入拒收数（`RULE-INGEST-17`）。存储不可用不产生 `REJECTED`：元数据库不可用时批次无法落库，接口返回 `503` 并由客户端重试；对象存储不可用或处理超过 30 秒时保持 `RECEIVED`，由同一补偿规则处置（`RULE-INGEST-09`、`RULE-INGEST-12`）。留存到期后 `PERSISTED`、`PARTIAL`、`REJECTED` 均可转 `EXPIRED` 并删除对象，`RECEIVED` 不得直接转 `EXPIRED`。状态只向前推进，不回退。`REJECTED` 记录保留批次头与拒收原因、不保留事件记录；同 `batchId` 重发时以同一 `batchId` 的新记录覆盖原记录，不追加第二条记录，属于记录替换而非状态回退。`batchId` 全局唯一，不按日期重置。熔断不适用：本 Unit 无熔断器。
 
 ### 0.8 术语表
 
@@ -74,7 +74,7 @@ baselineState: "N/A"
 
 ## 1. 背景与问题
 
-现状：M0 只验证本地监控栈运行与标准 Trace 上报，服务端没有证据接入与存储能力；真实苍穹生产环境的证据需要入库、可查、可清理。已核实依据为 A-1.0 规格 §2.4 与规格 M1 定义。部署位置与存储形态未取得，属待确认。
+现状：M0 只验证本地监控栈运行与标准 Trace 上报，服务端没有证据接入与存储能力；真实苍穹生产环境的证据需要入库、可查、可清理。已核实依据为 A-1.0 规格 §2.4 与规格 M1 定义。G1 只覆盖本地 Docker 合成，真实苍穹版本/补丁、部署位置与运行形态结转 G2（`EVD-M1-G1-RISK-ACCEPT`）；存储形态已确认沿用现有 PostgreSQL 与 S3 兼容存储。
 
 ## 2. 目标与非目标
 
@@ -88,7 +88,7 @@ baselineState: "N/A"
 
 ## 3. 用户与场景
 
-角色：上报方 `ROLE-COLLECTOR`（批次提交与证据包上传）、运维值班人员 `ROLE-OPS`（查询、下载与计数查询）、监控工程维护方 `ROLE-MAINT`（部署、配置、查看清理结果与手工触发重跑）、系统定时任务 `ROLE-SYSTEM`（定时清理与滞留补偿）。入口：HTTP 接口；无界面。
+角色：上报方 `ROLE-COLLECTOR`（批次提交与证据包上传）、运维值班人员 `ROLE-OPS`（查询、下载与计数查询）、监控工程维护方 `ROLE-MAINT`（部署、配置与查看清理结果）、系统内部处理 `ROLE-SYSTEM`（批次落库、状态推进、定时清理与滞留补偿）。入口：HTTP 接口；无界面。
 
 ## 4. 功能需求
 
@@ -110,7 +110,7 @@ baselineState: "N/A"
 
 ### 6.3 审计与日志字段
 
-留痕字段：`batchId`、`eventId`、`nodeId`、`instanceId`、`traceId`、`occurredAt`、`receivedAt`、`batchStatus`、`objectKey`、下载审计标识、下载时间、下载调用方标识；计数对象记录接收批次数、接收事件数、失败事件数、拒收批次数与清理对象数。下载审计按对象键与下载时间窗经 `CTR-INGEST-02` 查询（`FLD-INGEST-26` 至 `FLD-INGEST-28`）。不记录请求体明文与凭据。
+留痕字段：`batchId`、`eventId`、`nodeId`、`instanceId`、`traceId`、`occurredAt`、`receivedAt`、`batchStatus`、`objectKey`、下载审计标识、下载时间、下载调用方标识；计数对象按处理流水累计接收批次数、接收事件数、失败事件数、拒收批次数与清理对象数。下载审计按对象键与下载时间窗经 `CTR-INGEST-02` 查询（`FLD-INGEST-26` 至 `FLD-INGEST-28`）。不记录请求体明文与凭据。
 
 ### 6.4 错误码与异常处理
 
@@ -118,11 +118,11 @@ baselineState: "N/A"
 
 ## 7. 验收标准
 
-见 A3 的 `unit:scenario.bdd` 与 `unit:verification.conditions`；只定义判据，不代表已执行。
+见 A3 的 `unit:scenario.bdd` 与 `unit:verification.conditions`；只定义判据，不代表已执行。目标环境（真实苍穹版本、部署位置与运行形态）不在 G1 验证范围，按风险接受记录 `EVD-M1-G1-RISK-ACCEPT` 结转 G2。
 
 ## 8. 约束与假设
 
-约束：服务只读业务库，不写入业务数据；证据包仅存脱敏后的文件；项目方确认存储沿用现有 PostgreSQL 与 S3 兼容存储（2026-11-24，`CONFIRM-M1-03`）。本轮 G1 只覆盖本地 Docker 合成（`CONFIRM-M1-04`）；部署位置、运行形态与目标苍穹版本/补丁标 `TO_CONFIRM`，进入 G2 前由项目方确认，责任人=项目方。租户隔离本轮按单租户、实例标识分区（`Q-INGEST-04`），隔离模型作为设计阶段输入登记。假设：现有存储可直接接入，或在本地 Docker 中以等价组件替代验证。
+约束：服务只读业务库，不写入业务数据；证据包仅存脱敏后的文件；项目方确认存储沿用现有 PostgreSQL 与 S3 兼容存储（2026-11-24，`CONFIRM-M1-03`）。项目方 2026-11-24 书面确认 G1 只覆盖本地 Docker 合成（`CONFIRM-M1-04`），真实苍穹版本/补丁、部署位置与运行形态结转 G2，风险接受记录 `EVD-M1-G1-RISK-ACCEPT`（批准人=项目方，责任人=监控工程维护方，期限=G2 设计评审前，失效条件=目标环境事实变化或进入 G2 设计）。租户隔离采用单租户假设（`Q-INGEST-04`），接入端按单租户部署与数据模型设计，多租户能力不在 M1 范围，G2 设计评审前由项目方复核。鉴权为 G2 设计输入，不在 G1 验收范围（`Q-INGEST-03`）。假设：现有存储可直接接入，或在本地 Docker 中以等价组件替代验证。
 
 ## 9. 开放问题
 
@@ -154,7 +154,7 @@ baselineState: "N/A"
 <!-- unit:baseline.behaviors -->
 | Baseline ID | 入口/对象 | 当前行为 | 扩展点 | 依赖 | Evidence ID | 置信度 | 知识缺口 |
 |---|---|---|---|---|---|---|---|
-| BASE-M1-INGEST-01 | 服务端接口 | 现状无证据接入服务，M0 只有本地监控栈运行验证，无事件表与对象存储写入 | 新增服务与接口 | PostgreSQL、S3 兼容存储 | SRC-M1-M0 | 高 | 部署位置、运行形态、目标版本/补丁与租户隔离未确认（`TO_CONFIRM`，进入 G2 前由项目方确认）；存储形态已确认为沿用现有 PostgreSQL 与 S3 兼容存储 |
+| BASE-M1-INGEST-01 | 服务端接口 | 现状无证据接入服务，M0 只有本地监控栈运行验证，无事件表与对象存储写入 | 新增服务与接口 | PostgreSQL、S3 兼容存储 | SRC-M1-M0 | 高 | G1 只覆盖本地 Docker 合成，真实苍穹版本/补丁、部署位置与运行形态结转 G2 并登记风险接受记录 `EVD-M1-G1-RISK-ACCEPT`；租户隔离按单租户假设（`Q-INGEST-04`）；鉴权为 G2 设计输入（`Q-INGEST-03`）；存储形态已确认为沿用现有 PostgreSQL 与 S3 兼容存储 |
 
 #### <a id="spec-unit-applicability"></a>明细：unit:applicability
 <!-- unit:applicability -->
@@ -201,22 +201,22 @@ baselineState: "N/A"
 | 规则ID | 需求ID | 规则类别 | 来源类型 | 触发 | 条件 | 输入 | 计算/判断规则 | 结果/状态变化 | 错误提示 | 可观察结果 | Evidence ID |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | RULE-INGEST-01 | REQ-INGEST-01 | 校验 | 规格 | 批次到达 | 批头字段完整 | batchId、instanceId、事件数组 | 校验必填字段与枚举；批头校验失败时写入一条 batchId 对应的 REJECTED 记录且事件数为 0，返回 400 BAD_BATCH | 批次状态为 REJECTED | BAD_BATCH | 拒收批次可查且事件数为 0 | SRC-M1-SPEC |
-| RULE-INGEST-02 | REQ-INGEST-02 | 幂等 | 规格 | 批次到达 | batchId 已存在 | batchId、首次批次状态 | 首次为 PERSISTED 或 PARTIAL 时返回首次结果，不重复写入；首次仍在 RECEIVED 时最多等待 5 秒，超时返回 202 与首次当前状态；首次处理失败按失败结果返回；首次为 REJECTED 时按 ST-INGEST-04 重新处理并以新批次记录覆盖 | 无新状态（REJECTED 重发覆盖原记录） | 无 | PERSISTED 与 PARTIAL 重复上报后记录数不变；REJECTED 重发产生覆盖后的新记录 | SRC-M1-SPEC |
+| RULE-INGEST-02 | REQ-INGEST-02 | 幂等 | 规格 | 批次到达 | batchId 已存在 | batchId、首次批次状态 | 首次为 PERSISTED 或 PARTIAL 时返回首次结果，不重复写入；首次仍在 RECEIVED 时最多等待 5 秒，超时返回 202 与首次当前状态（batchStatus=RECEIVED，acceptedCount=0，rejectedEvents 为空数组）；首次为 REJECTED 时按 ST-INGEST-08 以同 batchId 新记录覆盖原记录并重新处理，不返回旧失败结果；存储失败按 RULE-09/RULE-12 返回 503，不属于本规则 | 无新状态（REJECTED 重发覆盖原记录，记录数不增加） | 无 | PERSISTED 与 PARTIAL 重复上报后记录数不变；REJECTED 重发后同一 batchId 只有一条记录且状态为本次处理结果 | SRC-M1-SPEC |
 | RULE-INGEST-03 | REQ-INGEST-02 | 幂等 | 规格 | 事件写入前 | eventId 已存在 | eventId | 跳过该事件并计入跳过计数 | 无新记录 | 无 | 同 eventId 不新增记录 | SRC-M1-SPEC |
 | RULE-INGEST-04 | REQ-INGEST-03 | 计算 | 规格 | 事件落库 | 存在或不存在同 nodeId 记录 | nodeId、occurredAt、nodeStatus | 不存在同 nodeId 记录时插入首条节点状态与首条历史行；存在时按 occurredAt 比较：新事件时间不早于当前最新时间则更新最新状态并追加历史行，早于则只追加历史行不改最新状态 | 节点最新状态与历史变化 | 无 | 首个节点事件可查；迟到 END 后最新状态为 COMPLETED | SRC-M1-SPEC |
 | RULE-INGEST-05 | REQ-INGEST-01 | 计算 | 规格 | 单条事件校验失败 | 至少一条事件合法 | 事件数组、逐条校验结果 | 合法事件落库，批次置 PARTIAL，响应列出失败事件的 eventId 与原因；至少一条合法事件是置 PARTIAL 的必要条件 | 批次状态 PARTIAL | 失败项列表 | 响应含失败项且合法事件已入库 | SRC-M1-SPEC |
 | RULE-INGEST-06 | REQ-INGEST-04 | 校验 | 规格 | 证据包上传 | 对象键与校验和齐备 | 对象字节、checksum | 按 SHA-256 计算对象字节摘要（十六进制小写 64 字符）与上报值比对；单个对象上限 200 MB；对对象字节做敏感模式扫描（password、passwd、pwd、token、secret、jdbc 连接串），命中拒绝写入 | 对象写入或拒绝 | CHECKSUM_MISMATCH 或 OBJECT_TOO_LARGE 或 SENSITIVE_CONTENT | 命中时对象不进入存储 | SRC-M1-SPEC |
 | RULE-INGEST-07 | REQ-INGEST-04 | 计算 | 规格 | 下载请求到达 | 调用方具备查询授权 | objectKey | 校验授权后返回对象流并记录下载审计标识、下载时间与下载调用方标识 | 审计记录生成 | FORBIDDEN | 下载留痕且可按对象键查询 | SRC-M1-SPEC |
 | RULE-INGEST-08 | REQ-INGEST-07 | 限流 | 规格 | 批次到达 | 批次体积或并发超限 | 体积、当前处理批次数 | 体积超过 5 MB 返回 413；并发超过 4 返回 429 | 拒绝处理 | BATCH_TOO_LARGE 或 OVERLOAD | 超限请求被拒绝 | SRC-M1-SPEC |
-| RULE-INGEST-09 | REQ-INGEST-07 | 时限 | 规格 | 批次处理开始 | 处理超过 30 秒 | 处理耗时 | 整批回滚并返回 503，保留一条 REJECTED 批次记录且不保留事件记录 | 批次状态 REJECTED | STORAGE_UNAVAILABLE | 无事件记录残留且拒收记录可查 | SRC-M1-SPEC |
+| RULE-INGEST-09 | REQ-INGEST-07 | 时限 | 规格 | 批次处理开始 | 处理超过 30 秒 | 处理耗时 | 整批回滚并返回 503，不保留事件记录；批次记录保持 RECEIVED 并由 RULE-INGEST-17 补偿 | 批次状态保持 RECEIVED | STORAGE_UNAVAILABLE | 无事件记录残留，批次由滞留补偿置 REJECTED | SRC-M1-SPEC |
 | RULE-INGEST-10 | REQ-INGEST-06 | 清理 | 规格 | 系统定时任务每 1 小时到达（初值可调，目标环境确认后调整） | 批次超过留存期（初值 7 天） | 留存期、批次状态 | PERSISTED、PARTIAL、REJECTED 转 EXPIRED 并删除对象；RECEIVED 不参与本规则，按 RULE-INGEST-17 置 REJECTED；清理计数可查 | 批次状态 EXPIRED | 无 | 到期对象不可下载 | SRC-M1-SPEC |
 | RULE-INGEST-11 | REQ-INGEST-05 | 查询 | 规格 | 查询请求到达 | 条件合法 | 时间窗、instanceId、traceId、nodeId、batchStatus、游标 | 按条件过滤并按发生时间倒序返回；分页上限 500 条；p95 目标 3 秒，硬超时 10 秒返回 503 | 返回分页结果 | BAD_QUERY 或 QUERY_TIMEOUT | 结果与分页游标可核对 | SRC-M1-SPEC |
-| RULE-INGEST-12 | REQ-INGEST-01 | 一致性 | 规格 | 落库或对象写入失败 | 存储不可用 | 存储响应 | 整批回滚并返回 503，保留一条 REJECTED 批次记录且不保留事件记录，不返回成功 | 批次状态 REJECTED | STORAGE_UNAVAILABLE | 回滚后无事件记录且拒收记录可查 | SRC-M1-SPEC |
+| RULE-INGEST-12 | REQ-INGEST-01 | 一致性 | 规格 | 落库或对象写入失败 | 存储不可用 | 存储响应 | 整批回滚并返回 503，不保留事件记录，不返回成功；元数据库不可用时不写入任何批次记录，对象存储不可用时批次记录保持 RECEIVED 并由 RULE-INGEST-17 补偿；不产生 REJECTED | 无（不写 REJECTED） | STORAGE_UNAVAILABLE | 回滚后无事件记录；元数据库不可用时无批次记录 | SRC-M1-SPEC |
 | RULE-INGEST-13 | REQ-INGEST-08 | 授权 | 规格 | 任意请求到达 | 凭据缺失、无效或权限不足 | 凭据、所需权限 | 上报与上传校验上报权限，查询、下载与计数查询校验查询权限；未认证 401，无权限 403 | 拒绝请求 | UNAUTHENTICATED 或 FORBIDDEN | 拒绝原因可读 | SRC-M1-SPEC |
-| RULE-INGEST-14 | REQ-INGEST-09 | 计数 | 规格 | 批次处理结束与清理结束 | 无 | 批次状态、事件数、失败数、拒收数、清理数 | 记录接收批次数、接收事件数、失败事件数、拒收批次数与清理对象数，并经 CTR-INGEST-04 提供查询 | 计数值更新 | 无 | 计数可查且与批次记录一致 | SRC-M1-SPEC |
+| RULE-INGEST-14 | REQ-INGEST-09 | 计数 | 规格 | 批次处理结束与清理结束 | 无 | 批次状态、事件数、失败数、拒收数、清理数 | 按处理流水累计记录接收批次数、接收事件数、失败事件数、拒收批次数与清理对象数，并经 CTR-INGEST-04 提供查询；五项均为累计处理量，覆盖不回退；rejectedBatchCount 按进入 REJECTED 的次数累计，与当前 REJECTED 记录数分属不同口径 | 计数值更新 | 无 | 拒收计数等于处理流水中进入 REJECTED 的次数，覆盖不减少；当前 REJECTED 记录数由查询接口单独统计 | SRC-M1-SPEC |
 | RULE-INGEST-15 | REQ-INGEST-01 | 校验 | 规格 | 事件逐条校验完成 | 全部事件非法 | 事件数组、逐条校验结果 | 全部事件非法时不写事件记录，返回 400 BAD_BATCH，响应 acceptedCount=0 且 rejectedEvents 列出全部失败事件 | 批次状态 REJECTED | BAD_BATCH | 全部失败事件可从响应与批次记录核对 | SRC-M1-SPEC |
 | RULE-INGEST-16 | REQ-INGEST-04 | 清理 | 规格 | 系统定时任务每 1 小时到达（初值可调） | 对象未被任何批次记录引用且上传时间超过留存期 | 对象键、对象上传时间、批次引用关系 | 删除孤儿对象并计入清理对象数；引用关系按 payloadRef 判断 | 对象删除与计数更新 | 无 | 孤儿对象不再可下载 | SRC-M1-SPEC |
-| RULE-INGEST-17 | REQ-INGEST-01 | 时限 | 规格 | 批次处于 RECEIVED 超过 5 分钟 | 处理未完成 | batchId、状态进入时间 | 按失败置 REJECTED，保留批次头并计入拒收数，不保留事件记录 | 批次状态 REJECTED | STORAGE_UNAVAILABLE | 滞留批次可查且计数一致 | SRC-M1-SPEC |
+| RULE-INGEST-17 | REQ-INGEST-01 | 时限 | 规格 | 独立的 1 分钟超时扫描识别批次处于 RECEIVED 超过 5 分钟 | 处理未完成且元数据库可用 | batchId、状态进入时间 | 按失败置 REJECTED，保留批次头并计入拒收数，不保留事件记录；扫描与每小时清理任务解耦 | 批次状态 REJECTED | STORAGE_UNAVAILABLE | 滞留批次在超过 5 分钟后的下一次扫描内置 REJECTED 且计数一致 | SRC-M1-SPEC |
 
 ## A3. 业务场景与验收
 
@@ -231,7 +231,7 @@ baselineState: "N/A"
 | BDD-INGEST-05 | REQ-INGEST-01 | RULE-INGEST-05 | 异常 | ROLE-COLLECTOR | 批次中有一条事件字段非法且其余合法 | 提交批次 | 批次为 PARTIAL，合法事件入库，响应列出失败事件 | 已确认 | 是 |
 | BDD-INGEST-06 | REQ-INGEST-07 | RULE-INGEST-08 | 边界 | ROLE-COLLECTOR | 批次体积超过 5 MB | 提交批次 | 返回 413 BATCH_TOO_LARGE，无记录写入 | 已确认 | 是 |
 | BDD-INGEST-07 | REQ-INGEST-07 | RULE-INGEST-08 | 异常 | ROLE-COLLECTOR | 已有 4 个批次在处理中 | 提交第 5 个批次 | 返回 429 OVERLOAD，调用方按重试初值退避重发 | 已确认 | 是 |
-| BDD-INGEST-08 | REQ-INGEST-07 | RULE-INGEST-09, RULE-INGEST-12, RULE-INGEST-17 | 异常 | ROLE-COLLECTOR | 元数据库不可用 | 提交合法批次 | 返回 503 STORAGE_UNAVAILABLE，保留一条 REJECTED 批次记录且无事件记录 | 已确认 | 是 |
+| BDD-INGEST-08 | REQ-INGEST-07 | RULE-INGEST-09, RULE-INGEST-12, RULE-INGEST-17 | 异常 | ROLE-COLLECTOR | 元数据库不可用 | 提交合法批次 | 返回 503 STORAGE_UNAVAILABLE，不写入批次记录与事件记录 | 已确认 | 是 |
 | BDD-INGEST-09 | REQ-INGEST-03 | RULE-INGEST-04 | 异常 | ROLE-COLLECTOR | 节点已有 UNKNOWN_END 记录 | 提交 occurredAt 更晚的 END 事件 | 最新状态为 COMPLETED，原 UNKNOWN_END 历史行保留 | 已确认 | 是 |
 | BDD-INGEST-10 | REQ-INGEST-06 | RULE-INGEST-10 | 边界 | ROLE-SYSTEM | 批次超过留存期 | 系统定时任务执行清理 | 批次状态为 EXPIRED，证据包不可下载 | 已确认 | 是 |
 | BDD-INGEST-11 | REQ-INGEST-05 | RULE-INGEST-11 | 正常 | ROLE-OPS | 存在多个实例的事件 | 按实例与时间窗查询 | 返回匹配记录、分页游标与总数 | 已确认 | 是 |
@@ -244,7 +244,8 @@ baselineState: "N/A"
 | BDD-INGEST-18 | REQ-INGEST-01 | RULE-INGEST-15 | 异常 | ROLE-COLLECTOR | 批次内全部事件字段非法 | 提交批次 | 返回 400 BAD_BATCH，批次为 REJECTED，acceptedCount=0，rejectedEvents 列出全部失败事件 | 已确认 | 是 |
 | BDD-INGEST-19 | REQ-INGEST-03 | RULE-INGEST-04 | 正常 | ROLE-COLLECTOR | 节点没有任何记录 | 提交该节点首个事件 | 插入首条节点状态与首条历史行，最新状态等于该事件的 status | 已确认 | 是 |
 | BDD-INGEST-20 | REQ-INGEST-04 | RULE-INGEST-16 | 边界 | ROLE-SYSTEM | 存在未被批次引用且超过留存期的对象 | 系统定时任务执行清理 | 对象被删除并计入清理对象数 | 已确认 | 是 |
-| BDD-INGEST-21 | REQ-INGEST-01 | RULE-INGEST-17 | 异常 | ROLE-SYSTEM | 批次处于 RECEIVED 超过 5 分钟 | 系统执行滞留补偿 | 批次置 REJECTED 并计入拒收数，无事件记录 | 已确认 | 是 |
+| BDD-INGEST-21 | REQ-INGEST-01 | RULE-INGEST-17 | 异常 | ROLE-SYSTEM | 批次处于 RECEIVED 超过 5 分钟 | 独立的 1 分钟超时扫描执行补偿 | 批次在超过 5 分钟后的下一次扫描内置 REJECTED 并计入拒收数，无事件记录 | 已确认 | 是 |
+| BDD-INGEST-22 | REQ-INGEST-02 | RULE-INGEST-02 | 边界 | ROLE-COLLECTOR | 同 batchId 首次仍在 RECEIVED 且 5 秒内未完成 | 重发同一批次 | 返回 202 与首次当前状态 batchStatus=RECEIVED、acceptedCount=0、rejectedEvents 为空数组 | 已确认 | 是 |
 
 #### <a id="spec-unit-verification-conditions"></a>明细：unit:verification.conditions
 <!-- unit:verification.conditions -->
@@ -252,25 +253,26 @@ baselineState: "N/A"
 |---|---|---|---|---|---|---|---|---|---|
 | TCOND-INGEST-01 | REQ-INGEST-01 | RULE-INGEST-01, BDD-INGEST-01 | 合法批次被拒 | 返回 PERSISTED 且事件数一致 | 事件数不一致即失败 | 单事件批次与满额批次均成功 | 上报权限 | NFR-INGEST-01 | 是 |
 | TCOND-INGEST-02 | REQ-INGEST-01 | RULE-INGEST-01, BDD-INGEST-02 | 非法批次静默丢失 | 返回 400 且存在 REJECTED 记录 | 无记录或返回成功即失败 | 事件数组为空时按非法批次处理 | 上报权限 | NFR-INGEST-05 | 是 |
-| TCOND-INGEST-03 | REQ-INGEST-02 | RULE-INGEST-02, BDD-INGEST-03 | 重试造成重复批次 | 记录数不变且返回首次结果 | 出现两条 PERSISTED 批次记录即失败 | 首次未完成时最多等待 5 秒，超时返回 202 与首次当前状态；首次处理失败按失败结果返回 | 上报权限 | NFR-INGEST-01 | 是 |
+| TCOND-INGEST-03 | REQ-INGEST-02 | RULE-INGEST-02, BDD-INGEST-03 | 重试造成重复批次 | 记录数不变且返回首次结果 | 出现两条 PERSISTED 批次记录即失败 | 首次未完成时最多等待 5 秒，超时返回 202 与首次当前状态；首次为 REJECTED 时以新记录覆盖并重发；存储不可用时返回 503 | 上报权限 | NFR-INGEST-01 | 是 |
 | TCOND-INGEST-04 | REQ-INGEST-02 | RULE-INGEST-03, BDD-INGEST-04 | 重复事件影响计数 | 跳过计数递增且记录数不变 | 新增重复记录即失败 | 同批次内重复 eventId 同样跳过 | 上报权限 | NFR-INGEST-05 | 是 |
 | TCOND-INGEST-05 | REQ-INGEST-01 | RULE-INGEST-05, BDD-INGEST-05 | 部分失败导致整批丢失 | PARTIAL 且合法事件入库 | 整批丢失即失败 | 仅一条失败时仍返回 PARTIAL | 上报权限 | NFR-INGEST-05 | 是 |
 | TCOND-INGEST-06 | REQ-INGEST-07 | RULE-INGEST-08, BDD-INGEST-06 | 超大批次压垮服务 | 返回 413 且无写入 | 写入部分记录即失败 | 恰为 5 MB 时成功，超过 1 字节即拒绝 | 上报权限 | NFR-INGEST-03 | 是 |
 | TCOND-INGEST-07 | REQ-INGEST-07 | RULE-INGEST-08, BDD-INGEST-07 | 并发过高导致雪崩 | 返回 429 | 返回成功或 503 即失败 | 并发为 4 时全部成功，第 5 个被拒 | 上报权限 | NFR-INGEST-02 | 是 |
-| TCOND-INGEST-08 | REQ-INGEST-07 | RULE-INGEST-09, RULE-INGEST-12, RULE-INGEST-17, BDD-INGEST-08 | 超时留下半写 | 返回 503，保留 REJECTED 批次记录且无事件记录 | 出现事件记录或缺失 REJECTED 记录即失败 | 存储恢复后同 batchId 重发成功并以新批次记录覆盖原记录 | 上报权限 | NFR-INGEST-04 | 是 |
+| TCOND-INGEST-08 | REQ-INGEST-07 | RULE-INGEST-09, RULE-INGEST-12, RULE-INGEST-17, BDD-INGEST-08 | 超时留下半写 | 返回 503，无事件记录；元数据库不可用时不写批次记录 | 出现事件记录或元数据库不可用时出现批次记录即失败 | 元数据库恢复后同 batchId 重发成功；对象存储恢复后已进入 RECEIVED 的批次由补偿置 REJECTED | 上报权限 | NFR-INGEST-04 | 是 |
 | TCOND-INGEST-09 | REQ-INGEST-03 | RULE-INGEST-04, BDD-INGEST-09 | 乱序导致状态回退 | 最新状态为 COMPLETED | 状态回退为 UNKNOWN_END 即失败 | occurredAt 更早的 END 只追加历史行 | 上报权限 | NFR-INGEST-05 | 是 |
 | TCOND-INGEST-10 | REQ-INGEST-06 | RULE-INGEST-10, BDD-INGEST-10 | 过期数据仍可读 | 状态 EXPIRED 且对象不可下载 | 仍可下载即失败 | 清理周期初值 1 小时内到期批次被处理；RECEIVED 不参与本规则 | 清理任务状态 | NFR-INGEST-06 | 是 |
 | TCOND-INGEST-11 | REQ-INGEST-05 | RULE-INGEST-11, BDD-INGEST-11 | 查询过慢或越界 | 返回匹配记录与游标，p95 不超过 3 秒 | 结果与条件不符即失败 | 结果超过 500 条时分页返回；硬超时 10 秒返回 503 QUERY_TIMEOUT | 查询权限 | NFR-INGEST-02 | 是 |
 | TCOND-INGEST-12 | REQ-INGEST-08 | RULE-INGEST-13, BDD-INGEST-12 | 未认证写入 | 返回 401 且无副作用 | 写入成功即失败 | 有凭据无查询权限时返回 403 | 凭据状态 | NFR-INGEST-05 | 是 |
 | TCOND-INGEST-13 | REQ-INGEST-04 | RULE-INGEST-06, BDD-INGEST-13 | 损坏证据包入仓 | 返回 400 且对象不存在 | 对象存在即失败 | 敏感模式命中时拒绝且对象不存在 | 上报权限 | NFR-INGEST-05 | 是 |
 | TCOND-INGEST-14 | REQ-INGEST-04 | RULE-INGEST-07, BDD-INGEST-14 | 无审计的下载 | 下载成功且审计记录存在 | 缺审计记录即失败 | 无查询权限时返回 403 且无审计下载记录 | 查询权限 | NFR-INGEST-05 | 是 |
-| TCOND-INGEST-15 | REQ-INGEST-09 | RULE-INGEST-14, BDD-INGEST-15 | 计数与记录不一致 | 计数与批次记录一致 | 差异即失败 | 清理后计数包含 EXPIRED 数量；GET /evidence/stats 返回五项计数 | 无权限分支 | NFR-INGEST-05 | 是 |
+| TCOND-INGEST-15 | REQ-INGEST-09 | RULE-INGEST-14, BDD-INGEST-15 | 计数与记录不一致 | 五项计数与处理流水一致，rejectedBatchCount 等于累计进入 REJECTED 的次数 | 计数与处理流水差异即失败 | REJECTED 后同 batchId 重发成功：rejectedBatchCount 不回退（仍计 1 次），receivedBatchCount 累计 2 次，当前批次记录经查询接口统计为 1 条 PERSISTED；清理后计数包含 EXPIRED 数量 | 无权限分支 | NFR-INGEST-05 | 是 |
 | TCOND-INGEST-16 | REQ-INGEST-08 | RULE-INGEST-13, BDD-INGEST-16 | 上传未认证写入 | 返回 401 且对象不存在 | 对象写入成功即失败 | 上传与查询共用同一凭据校验入口 | 凭据状态 | NFR-INGEST-05 | 是 |
 | TCOND-INGEST-17 | REQ-INGEST-08 | RULE-INGEST-13, BDD-INGEST-17 | 无上报权限仍可上传 | 返回 403 且对象不存在 | 对象写入成功即失败 | 有查询权限但无上报权限时上传被拒 | 上报权限 | NFR-INGEST-05 | 是 |
 | TCOND-INGEST-18 | REQ-INGEST-01 | RULE-INGEST-15, BDD-INGEST-18 | 全失败被误置 PARTIAL | 返回 400，批次 REJECTED，acceptedCount=0 | 置 PARTIAL 或返回成功即失败 | rejectedEvents 条数等于请求事件数 | 上报权限 | NFR-INGEST-05 | 是 |
 | TCOND-INGEST-19 | REQ-INGEST-03 | RULE-INGEST-04, BDD-INGEST-19 | 首个节点事件缺失历史 | 首条状态与首条历史行均存在 | 缺历史行或最新状态为空即失败 | 同一 nodeId 的第二个事件按 occurredAt 收敛 | 上报权限 | NFR-INGEST-05 | 是 |
 | TCOND-INGEST-20 | REQ-INGEST-04 | RULE-INGEST-16, BDD-INGEST-20 | 孤儿对象长期残留 | 对象删除且清理对象数递增 | 对象仍存在即失败 | 已被批次引用的对象不得按孤儿清理 | 清理任务状态 | NFR-INGEST-06 | 是 |
-| TCOND-INGEST-21 | REQ-INGEST-01 | RULE-INGEST-17, BDD-INGEST-21 | RECEIVED 永久滞留 | 批次置 REJECTED 且拒收数递增 | 仍停留 RECEIVED 即失败 | 未超过 5 分钟不触发补偿 | 清理任务状态 | NFR-INGEST-04 | 是 |
+| TCOND-INGEST-21 | REQ-INGEST-01 | RULE-INGEST-17, BDD-INGEST-21 | RECEIVED 永久滞留 | 批次置 REJECTED 且拒收数递增 | 仍停留 RECEIVED 即失败 | 超过 5 分钟且在下一次 1 分钟扫描内（最迟 6 分钟）置 REJECTED；未超过 5 分钟不触发补偿 | 清理任务状态 | NFR-INGEST-04 | 是 |
+| TCOND-INGEST-22 | REQ-INGEST-02 | RULE-INGEST-02, BDD-INGEST-22 | 幂等重发等待无确定返回 | 5 秒内完成时返回首次结果 PERSISTED、PARTIAL 或 REJECTED | 202 响应缺失或 batchStatus 不是 RECEIVED 即失败 | 等待达到 5 秒时返回 202，响应含 batchId、batchStatus=RECEIVED、acceptedCount=0、skippedCount=0、rejectedEvents 为空数组 | 上报权限 | NFR-INGEST-01 | 是 |
 
 ## A4. 约束、影响与待确认
 
@@ -281,9 +283,9 @@ baselineState: "N/A"
 | NFR-INGEST-01 | REQ-INGEST-01 | 性能 | 批次接收 | 单批（不超过 5 MB）处理 p95 不超过 2 秒（可调初值） | 本地压测统计 | 监控工程维护方 |
 | NFR-INGEST-02 | REQ-INGEST-05 | 性能 | 证据查询 | 单次查询 p95 不超过 3 秒（可调初值）；硬超时 10 秒返回 503 QUERY_TIMEOUT，允许最多 3 次指数退避 1/2/4 秒重试；分页上限 500 条 | 本地查询压测与超时注入 | 监控工程维护方 |
 | NFR-INGEST-03 | REQ-INGEST-07 | 容量 | 批次与并发 | 批次上限 5 MB、并发上限 4（可调初值） | 超限注入 | 监控工程维护方 |
-| NFR-INGEST-04 | REQ-INGEST-07 | 可用性 | 存储异常 | 存储不可用时整批回滚并返回 503，保留 REJECTED 批次记录且不保留事件记录 | 断开元数据库与对象存储 | 监控工程维护方 |
-| NFR-INGEST-05 | REQ-INGEST-08 | 安全 | 全部接口与数据 | 未认证拒绝；查询、下载与计数查询按最小授权；不记录请求体明文与凭据；证据包含业务敏感内容，须在目标环境确认静态加密与密钥管理方式（Q-INGEST-05），确认前不预设算法 | 无凭据与低权限调用测试 | 监控工程维护方 |
-| NFR-INGEST-06 | REQ-INGEST-06 | 容量 | 事件与对象留存 | 留存期初值 7 天、清理周期初值 1 小时（可调初值）；到期置 EXPIRED 并删除对象；未被引用的孤儿对象按上传时间同日到期删除 | 缩短留存期验证 | 监控工程维护方 |
+| NFR-INGEST-04 | REQ-INGEST-07 | 可用性 | 存储异常 | 存储不可用时整批回滚并返回 503，不保留事件记录；元数据库不可用时不写批次记录，对象存储不可用时保留 RECEIVED 并由滞留补偿处置 | 断开元数据库与对象存储 | 监控工程维护方 |
+| NFR-INGEST-05 | REQ-INGEST-08 | 安全 | 全部接口与数据 | 未认证拒绝；查询、下载与计数查询按最小授权；不记录请求体明文与凭据；证据包含业务敏感内容，静态加密与密钥管理作为设计阶段输入（Q-INGEST-05，责任人=项目方，关闭判据=书面确认是否加密、加密方式与密钥管理责任），确认前不预设算法 | 无凭据与低权限调用测试 | 监控工程维护方 |
+| NFR-INGEST-06 | REQ-INGEST-06 | 容量 | 事件与对象留存 | 留存期初值 7 天、清理周期初值 1 小时、滞留补偿扫描初值 1 分钟（可调初值）；到期置 EXPIRED 并删除对象；未被引用的孤儿对象按上传时间同日到期删除 | 缩短留存期验证 | 监控工程维护方 |
 
 #### <a id="spec-unit-requirement-summary"></a>明细：unit:requirement.summary
 <!-- unit:requirement.summary -->
@@ -305,33 +307,33 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 <!-- unit:requirement.clarifications -->
 | 问题ID | 影响ID | 严重度 | 问题 | 答案 | 决策人 | 日期 | 状态 |
 |---|---|---|---|---|---|---|---|
-| Q-INGEST-01 | REQ-INGEST-01 | 高 | 服务部署位置（目标环境内或独立集群）、运行形态与目标苍穹版本/补丁 | TO_CONFIRM：本轮 G1 只覆盖本地 Docker 合成（CONFIRM-M1-04）；部署位置、运行形态与目标版本/补丁进入 G2 前由项目方确认，责任人=项目方 | 项目方 | 未指定 | 待确认 |
+| Q-INGEST-01 | REQ-INGEST-01 | 高 | 服务部署位置（目标环境内或独立集群）、运行形态与目标苍穹版本/补丁 | 已确认（2026-11-24）：G1 只覆盖本地 Docker 合成（CONFIRM-M1-04）；真实苍穹版本/补丁、部署位置与运行形态结转 G2，风险接受记录 EVD-M1-G1-RISK-ACCEPT（批准人=项目方，日期=2026-11-24，责任人=监控工程维护方，期限=G2 设计评审前，失效条件=目标环境事实变化或进入 G2 设计）；对应确认项 CONFIRM-INGEST-01（P0） | 项目方 | 2026-11-24 | 已确认 |
 | Q-INGEST-02 | REQ-INGEST-06 | 高 | 元数据库与对象存储的选型、容量与留存期 | 沿用现有 PostgreSQL 与 S3 兼容存储；留存期初值 7 天 | 项目方 | 2026-11-24 | 已确认 |
-| Q-INGEST-03 | REQ-INGEST-08 | 高 | 认证方式与凭据来源（与 Q-PROBE-04 同源） | 待确认；进入 G2 前由项目方选定认证方式与凭据来源 | 项目方 | 未指定 | 待确认 |
-| Q-INGEST-04 | REQ-INGEST-01 | 中 | 多租户与环境隔离要求 | 本轮按单租户、实例标识分区（单租户假设）；多租户与环境隔离待确认，隔离模型作为设计阶段输入登记 | 项目方 | 未指定 | 待确认 |
-| Q-INGEST-05 | REQ-INGEST-04 | 中 | 证据包是否需要静态加密与密钥管理方式 | 作为设计阶段输入登记：证据包含业务敏感内容，须在目标环境确认静态加密与密钥管理方式，确认前不预设算法 | 项目方 | 未指定 | 待确认 |
-| Q-INGEST-06 | REQ-INGEST-05 | 中 | 查询调用方与权限模型 | 待确认；本轮暂按查询权限一项控制并登记为设计阶段输入 | 项目方 | 未指定 | 待确认 |
+| Q-INGEST-03 | REQ-INGEST-08 | 高 | 认证方式与凭据来源（与 Q-PROBE-04 同源） | 已确认（2026-11-24）：鉴权为 G2 设计输入，不在 G1 验收范围；上传 401/403 接口约定保留；具体认证方式与凭据来源在 G2 设计评审前关闭，责任人=项目方；对应确认项 CONFIRM-INGEST-02（P0） | 项目方 | 2026-11-24 | 已确认（G2 设计输入） |
+| Q-INGEST-04 | REQ-INGEST-01 | 中 | 多租户与环境隔离要求 | 已确认（2026-11-24）：采用单租户假设，接入端按单租户部署与数据模型设计，多租户能力不在 M1 范围；该假设登记为设计输入，关闭判据=G2 设计评审前由项目方复核，责任人=项目方；对应确认项 CONFIRM-INGEST-03（P1） | 项目方 | 2026-11-24 | 已确认 |
+| Q-INGEST-05 | REQ-INGEST-04 | 中 | 证据包是否需要静态加密与密钥管理方式 | 作为设计阶段输入登记：证据包含业务敏感内容，须在目标环境确认静态加密与密钥管理方式，确认前不预设算法；对应确认项 CONFIRM-INGEST-04（P1），关闭判据=项目方书面确认是否加密、加密方式与密钥管理责任 | 项目方 | 未指定 | 待确认 |
+| Q-INGEST-06 | REQ-INGEST-05 | 中 | 查询调用方与权限模型 | 待确认；本轮暂按查询权限一项控制并登记为设计阶段输入；对应确认项 CONFIRM-INGEST-05（P1） | 项目方 | 未指定 | 待确认 |
 | Q-INGEST-07 | REQ-INGEST-07 | 中 | 单实例并发 4 与批次 5 MB 是否匹配目标环境 | 按初值确认：并发 4、批次 5 MB | 项目方 | 2026-11-24 | 已确认 |
-| Q-INGEST-08 | REQ-INGEST-06 | 中 | 清理周期 1 小时与 RECEIVED 超时 5 分钟的初值是否匹配目标环境 | 初值：清理周期 1 小时、RECEIVED 超时 5 分钟，均可调；目标环境确认后调整 | 项目方 | 未指定 | 待确认 |
+| Q-INGEST-08 | REQ-INGEST-06 | 中 | 清理周期 1 小时、RECEIVED 超时 5 分钟与滞留补偿扫描 1 分钟的初值是否匹配目标环境 | 初值：清理周期 1 小时、RECEIVED 超时 5 分钟、滞留补偿扫描 1 分钟，均可调；目标环境确认后调整；对应确认项 CONFIRM-INGEST-06（P2） | 项目方 | 未指定 | 待确认 |
 
 #### <a id="spec-unit-requirement-pending-facts"></a>明细：unit:requirement.pending-facts
 <!-- unit:requirement.pending-facts -->
 | 问题ID | 关联REQ | 关联BDD | 关联NFR | 问题 | 影响 | 责任人 | 期限 | 关闭判据 | 状态 |
 |---|---|---|---|---|---|---|---|---|---|
-| Q-INGEST-01 | REQ-INGEST-01、REQ-INGEST-07 | BDD-INGEST-01、BDD-INGEST-08 | NFR-INGEST-01、NFR-INGEST-03、NFR-INGEST-04 | 部署位置、运行形态与目标苍穹版本/补丁 | 目标环境部署、容灾与版本适配无法定值；本轮只覆盖本地 Docker 合成 | 项目方 | G2 准入前 | 项目方书面确认部署位置、运行形态与目标版本/补丁，并登记目标环境结论 | OPEN |
-| Q-INGEST-03 | REQ-INGEST-08 | BDD-INGEST-12、BDD-INGEST-16、BDD-INGEST-17 | NFR-INGEST-05 | 认证方式与凭据来源 | 上传与查询鉴权无法实现，401/403 判定缺少凭据模型 | 项目方 | G2 准入前 | 项目方选定认证方式并给出凭据来源与权限映射 | OPEN |
-| Q-INGEST-04 | REQ-INGEST-01、REQ-INGEST-05、REQ-INGEST-08 | BDD-INGEST-11、BDD-INGEST-12、BDD-INGEST-16、BDD-INGEST-17 | NFR-INGEST-05 | 多租户与环境隔离 | 数据范围与越权边界无法确定；本轮按单租户、实例标识分区 | 项目方 | G2 准入前 | 项目方确认单租户或多租户，并给出实例与租户映射 | OPEN |
-| Q-INGEST-05 | REQ-INGEST-04 | BDD-INGEST-13、BDD-INGEST-14 | NFR-INGEST-05 | 静态加密与密钥管理 | 敏感证据的静态保护无验收判据；确认前不预设算法 | 项目方 | G2 准入前 | 项目方确认是否静态加密、加密方式与密钥管理责任 | OPEN |
-| Q-INGEST-06 | REQ-INGEST-05、REQ-INGEST-09 | BDD-INGEST-11、BDD-INGEST-15 | NFR-INGEST-05 | 查询调用方与权限模型 | 查询授权粒度与越权测试无法确定；本轮暂按查询权限一项控制 | 项目方 | G2 准入前 | 项目方确认查询权限粒度与角色划分 | OPEN |
-| Q-INGEST-08 | REQ-INGEST-06 | BDD-INGEST-10、BDD-INGEST-20、BDD-INGEST-21 | NFR-INGEST-06 | 清理周期 1 小时与 RECEIVED 超时 5 分钟初值 | 清理频率与滞留补偿时限需按目标环境调整 | 项目方 | G2 准入前 | 项目方确认初值或给出目标环境调整值 | OPEN |
+| Q-INGEST-01（CONFIRM-INGEST-01，P0） | REQ-INGEST-01、REQ-INGEST-07 | BDD-INGEST-01、BDD-INGEST-08 | NFR-INGEST-01、NFR-INGEST-03、NFR-INGEST-04 | 目标环境口径已确认（2026-11-24）：G1 只覆盖本地 Docker 合成，真实苍穹版本/补丁、部署位置与运行形态结转 G2 | 目标环境部署、容灾与版本适配在 G1 不定值，已由风险接受记录 EVD-M1-G1-RISK-ACCEPT 承接 | 监控工程维护方（批准人=项目方） | G2 设计评审前 | 风险接受记录 EVD-M1-G1-RISK-ACCEPT 已登记且未触发失效条件；进入 G2 设计或目标环境事实变化时重新评估 | CLOSED（G1 风险接受） |
+| Q-INGEST-03（CONFIRM-INGEST-02，P0） | REQ-INGEST-08 | BDD-INGEST-12、BDD-INGEST-16、BDD-INGEST-17 | NFR-INGEST-05 | 认证方式与凭据来源；已确认（2026-11-24）为 G2 设计输入，不在 G1 验收范围，401/403 接口约定保留 | G1 只验证接口约定，真实鉴权方式与凭据来源在 G2 设计评审前关闭 | 项目方 | G2 设计评审前 | G2 设计评审前由项目方书面给出认证方式、凭据来源与权限映射 | CLOSED（G2 设计输入） |
+| Q-INGEST-04（CONFIRM-INGEST-03，P1） | REQ-INGEST-01、REQ-INGEST-05、REQ-INGEST-08 | BDD-INGEST-11、BDD-INGEST-12、BDD-INGEST-16、BDD-INGEST-17 | NFR-INGEST-05 | 多租户与环境隔离；已确认（2026-11-24）为单租户假设，接入端按单租户部署与数据模型设计，多租户能力不在 M1 范围，登记为设计输入 | 数据范围按单租户与实例标识分区；G2 设计评审前由项目方复核该假设 | 项目方 | G2 设计评审前 | 项目方复核并书面确认单租户假设继续成立，或给出多租户迁移影响评估 | CLOSED（单租户假设） |
+| Q-INGEST-05（CONFIRM-INGEST-04，P1） | REQ-INGEST-04 | BDD-INGEST-13、BDD-INGEST-14 | NFR-INGEST-05 | 静态加密与密钥管理；建议确认内容：确认是否静态加密，需要时给出加密方式与密钥管理责任，不需要时书面说明接受理由 | 敏感证据的静态保护无验收判据；确认前不预设算法 | 项目方 | G2 准入前 | 项目方书面确认是否静态加密、加密方式与密钥管理责任，Q-INGEST-05 转已确认 | OPEN |
+| Q-INGEST-06（CONFIRM-INGEST-05，P1） | REQ-INGEST-05、REQ-INGEST-09 | BDD-INGEST-11、BDD-INGEST-15 | NFR-INGEST-05 | 查询调用方与权限模型；建议确认内容：确认查询调用方范围、查询/下载/计数是否分权及授权回收方式 | 查询授权粒度与越权测试无法确定；本轮暂按查询权限一项控制 | 项目方 | G2 准入前 | 项目方书面确认查询权限粒度、角色划分与授权回收方式，Q-INGEST-06 转已确认 | OPEN |
+| Q-INGEST-08（CONFIRM-INGEST-06，P2） | REQ-INGEST-06 | BDD-INGEST-10、BDD-INGEST-20、BDD-INGEST-21 | NFR-INGEST-06 | 清理周期 1 小时、RECEIVED 超时 5 分钟与滞留补偿扫描 1 分钟的初值；建议确认内容：确认三个初值或给出目标环境调整值 | 清理频率与滞留补偿时限需按目标环境调整 | 项目方 | G2 准入前 | 项目方书面确认三个初值或给出调整值，Q-INGEST-08 转已确认 | OPEN |
 
 #### <a id="spec-unit-traceability-links"></a>明细：unit:traceability.links
 <!-- unit:traceability.links -->
 | 来源ID@文档版本 | 目标ID@文档版本 | 关系 | 状态 |
 |---|---|---|---|
-| SRC-M1-SPEC@v1 | REQ-INGEST-01@v0.2.1, OBJ-INGEST-01@v0.2.1, RULE-INGEST-01@v0.2.1, RULE-INGEST-05@v0.2.1, RULE-INGEST-12@v0.2.1, BDD-INGEST-01@v0.2.1, BDD-INGEST-02@v0.2.1, BDD-INGEST-05@v0.2.1, TCOND-INGEST-01@v0.2.1, TCOND-INGEST-02@v0.2.1, TCOND-INGEST-05@v0.2.1, REQ-INGEST-02@v0.2.1, OBJ-INGEST-02@v0.2.1, RULE-INGEST-02@v0.2.1, RULE-INGEST-03@v0.2.1, BDD-INGEST-03@v0.2.1, BDD-INGEST-04@v0.2.1, TCOND-INGEST-03@v0.2.1, TCOND-INGEST-04@v0.2.1, REQ-INGEST-03@v0.2.1, OBJ-INGEST-03@v0.2.1, RULE-INGEST-04@v0.2.1, BDD-INGEST-09@v0.2.1, TCOND-INGEST-09@v0.2.1, REQ-INGEST-04@v0.2.1, OBJ-INGEST-04@v0.2.1, RULE-INGEST-06@v0.2.1, RULE-INGEST-07@v0.2.1, BDD-INGEST-13@v0.2.1, BDD-INGEST-14@v0.2.1, TCOND-INGEST-13@v0.2.1, TCOND-INGEST-14@v0.2.1, REQ-INGEST-05@v0.2.1, OBJ-INGEST-05@v0.2.1, RULE-INGEST-11@v0.2.1, BDD-INGEST-11@v0.2.1, TCOND-INGEST-11@v0.2.1, REQ-INGEST-06@v0.2.1, OBJ-INGEST-06@v0.2.1, RULE-INGEST-10@v0.2.1, BDD-INGEST-10@v0.2.1, TCOND-INGEST-10@v0.2.1, REQ-INGEST-07@v0.2.1, OBJ-INGEST-07@v0.2.1, RULE-INGEST-08@v0.2.1, RULE-INGEST-09@v0.2.1, BDD-INGEST-06@v0.2.1, BDD-INGEST-07@v0.2.1, BDD-INGEST-08@v0.2.1, TCOND-INGEST-06@v0.2.1, TCOND-INGEST-07@v0.2.1, TCOND-INGEST-08@v0.2.1, REQ-INGEST-08@v0.2.1, OBJ-INGEST-08@v0.2.1, RULE-INGEST-13@v0.2.1, BDD-INGEST-12@v0.2.1, TCOND-INGEST-12@v0.2.1, REQ-INGEST-09@v0.2.1, OBJ-INGEST-09@v0.2.1, RULE-INGEST-14@v0.2.1, BDD-INGEST-15@v0.2.1, TCOND-INGEST-15@v0.2.1, RULE-INGEST-15@v0.2.1, RULE-INGEST-16@v0.2.1, RULE-INGEST-17@v0.2.1, BDD-INGEST-16@v0.2.1, BDD-INGEST-17@v0.2.1, BDD-INGEST-18@v0.2.1, BDD-INGEST-19@v0.2.1, BDD-INGEST-20@v0.2.1, BDD-INGEST-21@v0.2.1, TCOND-INGEST-16@v0.2.1, TCOND-INGEST-17@v0.2.1, TCOND-INGEST-18@v0.2.1, TCOND-INGEST-19@v0.2.1, TCOND-INGEST-20@v0.2.1, TCOND-INGEST-21@v0.2.1 | 派生 | 候选 |
-| SRC-M1-SW@v1 | REQ-INGEST-03@v0.2.1, OBJ-INGEST-03@v0.2.1, RULE-INGEST-04@v0.2.1, BDD-INGEST-09@v0.2.1, TCOND-INGEST-09@v0.2.1 | 派生 | 候选 |
-| SRC-M1-M0@v1 | REQ-INGEST-09@v0.2.1, OBJ-INGEST-09@v0.2.1, RULE-INGEST-14@v0.2.1, BDD-INGEST-15@v0.2.1, TCOND-INGEST-15@v0.2.1 | 派生 | 候选 |
+| SRC-M1-SPEC@v1 | REQ-INGEST-01@v0.2.2, OBJ-INGEST-01@v0.2.2, RULE-INGEST-01@v0.2.2, RULE-INGEST-05@v0.2.2, RULE-INGEST-12@v0.2.2, BDD-INGEST-01@v0.2.2, BDD-INGEST-02@v0.2.2, BDD-INGEST-05@v0.2.2, TCOND-INGEST-01@v0.2.2, TCOND-INGEST-02@v0.2.2, TCOND-INGEST-05@v0.2.2, REQ-INGEST-02@v0.2.2, OBJ-INGEST-02@v0.2.2, RULE-INGEST-02@v0.2.2, RULE-INGEST-03@v0.2.2, BDD-INGEST-03@v0.2.2, BDD-INGEST-04@v0.2.2, TCOND-INGEST-03@v0.2.2, TCOND-INGEST-04@v0.2.2, REQ-INGEST-03@v0.2.2, OBJ-INGEST-03@v0.2.2, RULE-INGEST-04@v0.2.2, BDD-INGEST-09@v0.2.2, TCOND-INGEST-09@v0.2.2, REQ-INGEST-04@v0.2.2, OBJ-INGEST-04@v0.2.2, RULE-INGEST-06@v0.2.2, RULE-INGEST-07@v0.2.2, BDD-INGEST-13@v0.2.2, BDD-INGEST-14@v0.2.2, TCOND-INGEST-13@v0.2.2, TCOND-INGEST-14@v0.2.2, REQ-INGEST-05@v0.2.2, OBJ-INGEST-05@v0.2.2, RULE-INGEST-11@v0.2.2, BDD-INGEST-11@v0.2.2, TCOND-INGEST-11@v0.2.2, REQ-INGEST-06@v0.2.2, OBJ-INGEST-06@v0.2.2, RULE-INGEST-10@v0.2.2, BDD-INGEST-10@v0.2.2, TCOND-INGEST-10@v0.2.2, REQ-INGEST-07@v0.2.2, OBJ-INGEST-07@v0.2.2, RULE-INGEST-08@v0.2.2, RULE-INGEST-09@v0.2.2, BDD-INGEST-06@v0.2.2, BDD-INGEST-07@v0.2.2, BDD-INGEST-08@v0.2.2, TCOND-INGEST-06@v0.2.2, TCOND-INGEST-07@v0.2.2, TCOND-INGEST-08@v0.2.2, REQ-INGEST-08@v0.2.2, OBJ-INGEST-08@v0.2.2, RULE-INGEST-13@v0.2.2, BDD-INGEST-12@v0.2.2, TCOND-INGEST-12@v0.2.2, REQ-INGEST-09@v0.2.2, OBJ-INGEST-09@v0.2.2, RULE-INGEST-14@v0.2.2, BDD-INGEST-15@v0.2.2, TCOND-INGEST-15@v0.2.2, RULE-INGEST-15@v0.2.2, RULE-INGEST-16@v0.2.2, RULE-INGEST-17@v0.2.2, BDD-INGEST-16@v0.2.2, BDD-INGEST-17@v0.2.2, BDD-INGEST-18@v0.2.2, BDD-INGEST-19@v0.2.2, BDD-INGEST-20@v0.2.2, BDD-INGEST-21@v0.2.2, TCOND-INGEST-16@v0.2.2, TCOND-INGEST-17@v0.2.2, TCOND-INGEST-18@v0.2.2, TCOND-INGEST-19@v0.2.2, TCOND-INGEST-20@v0.2.2, TCOND-INGEST-21@v0.2.2, BDD-INGEST-22@v0.2.2, TCOND-INGEST-22@v0.2.2 | 派生 | 候选 |
+| SRC-M1-SW@v1 | REQ-INGEST-03@v0.2.2, OBJ-INGEST-03@v0.2.2, RULE-INGEST-04@v0.2.2, BDD-INGEST-09@v0.2.2, TCOND-INGEST-09@v0.2.2 | 派生 | 候选 |
+| SRC-M1-M0@v1 | REQ-INGEST-09@v0.2.2, OBJ-INGEST-09@v0.2.2, RULE-INGEST-14@v0.2.2, BDD-INGEST-15@v0.2.2, TCOND-INGEST-15@v0.2.2 | 派生 | 候选 |
 
 <!-- unit:changeHistory -->
 | CHG ID | Run ID | 版本级别 | 前版本 | 当前版本 | 时间 | 目标分区 | 原因 | 回滚影响 | 用户确认 |
@@ -339,6 +341,7 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 | CHG-M1-INGEST-REQ | RUN-M1-REQ-20261124 | MINOR | N/A | 0.1.0 | 2026-11-24 | 全部分区 | 形成 M1 接入侧需求候选，并按独立质检修正批次状态语义、节点更新与对象校验口径 | 文档候选，无实现可回滚 | 未确认 |
 | CHG-M1-INGEST-CONFIRM | RUN-M1-CONFIRM-20261124 | MINOR | 0.1.0 | 0.2.0 | 2026-11-24 | unit:requirement.objectives、unit:scenario.bdd、unit:requirement.summary、unit:requirement.clarifications | 按项目方 M1 业务确认清单 18 项答复回填确认字段，并确认存储沿用现有 PostgreSQL 与 S3 兼容存储 | 候选文档，可回到 0.1.0 候选 | 已确认 |
 | CHG-M1-INGEST-QA2 | RUN-M1-QA2-20261124 | PATCH | 0.2.0 | 0.2.1 | 2026-11-24 | 全部分区 | 按独立需求质检结论加固：明确 G1 范围与待确认项、统一 REJECTED 重发语义、补全全失败与上传鉴权、计数与查询结构、清理周期与孤儿对象、查询超时与重试初值、角色模型 | 候选文档，可回到 0.2.0 候选 | 质检结论驱动，无需业务再确认 |
+| CHG-M1-INGEST-QA3 | RUN-M1-QA3-REWORK-20261124 | PATCH | 0.2.1 | 0.2.2 | 2026-11-24 | 全部分区 | 按第二轮独立需求质检结论加固：统一批次失败/回滚/重发状态机，补 202 响应与 RECEIVED 出站枚举，明确累计计数口径与统计参数，删除手工清理重跑，解耦滞留补偿扫描，放宽系统角色，补对象键编码边界与静态加密风险项 | 候选文档，可回到 0.2.1 候选 | 质检结论驱动，无需业务再确认 |
 
 ## A6. 按需分区片段
 
@@ -368,11 +371,11 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 | FLD-INGEST-18 | REQ-INGEST-09 | 新增 | 证据批次 | 批次头 | 覆盖区间 | 采集侧数据覆盖时间范围 | 时间区间 | ISO 8601 | 否 | 无 | 是 | 否 | 接收时 | 上报值 | 实例范围（单租户假设） | 否 | 否 | 缺口对账 | 持久化 | SRC-M1-SPEC |
 | FLD-INGEST-19 | REQ-INGEST-04 | 新增 | 证据包 | 证据包 | 导出包标识 | 标识一次触发对应的证据包 | 字符串 UUID | 36 字符 | 否 | 无 | 是 | 否 | 接收时 | 上报值 | 实例范围（单租户假设） | 否 | 是 | 证据包归组 | 持久化 | SRC-M1-SPEC |
 | FLD-INGEST-20 | REQ-INGEST-06 | 新增 | 证据批次 | 留存 | 留存截止时间 | 到期清理的时间点 | 时间戳 | 毫秒 | 是 | 接收时间加留存期 | 是 | 否 | 接收时 | 服务端计算 | 实例范围（单租户假设） | 是 | 是 | 清理判定 | 持久化 | SRC-M1-SPEC |
-| FLD-INGEST-21 | REQ-INGEST-09 | 新增 | 接入计数 | 计数对象 | 接收批次数 | 按批次状态与时间窗累计的接收批次数 | 整数 | 0 至 2^53 | 是 | 0 | 是 | 否 | 处理结束与清理结束时 | 服务端累计 | 实例范围（单租户假设） | 是 | 是 | 计数查询 | 持久化 | SRC-M1-SPEC |
-| FLD-INGEST-22 | REQ-INGEST-09 | 新增 | 接入计数 | 计数对象 | 接收事件数 | 落库成功的事件条数 | 整数 | 0 至 2^53 | 是 | 0 | 是 | 否 | 处理结束与清理结束时 | 服务端累计 | 实例范围（单租户假设） | 是 | 是 | 计数查询 | 持久化 | SRC-M1-SPEC |
-| FLD-INGEST-23 | REQ-INGEST-09 | 新增 | 接入计数 | 计数对象 | 失败事件数 | 逐条校验失败的事件条数 | 整数 | 0 至 2^53 | 是 | 0 | 是 | 否 | 处理结束与清理结束时 | 服务端累计 | 实例范围（单租户假设） | 是 | 是 | 计数查询 | 持久化 | SRC-M1-SPEC |
-| FLD-INGEST-24 | REQ-INGEST-09 | 新增 | 接入计数 | 计数对象 | 拒收批次数 | 置 REJECTED 的批次数 | 整数 | 0 至 2^53 | 是 | 0 | 是 | 否 | 处理结束与清理结束时 | 服务端累计 | 实例范围（单租户假设） | 是 | 是 | 计数查询 | 持久化 | SRC-M1-SPEC |
-| FLD-INGEST-25 | REQ-INGEST-09 | 新增 | 接入计数 | 计数对象 | 清理对象数 | 清理任务删除的证据包对象数 | 整数 | 0 至 2^53 | 是 | 0 | 是 | 否 | 清理结束时 | 服务端累计 | 实例范围（单租户假设） | 是 | 是 | 计数查询 | 持久化 | SRC-M1-SPEC |
+| FLD-INGEST-21 | REQ-INGEST-09 | 新增 | 接入计数 | 计数对象 | 接收批次数 | 按处理流水累计的接收批次数（首次接收与 REJECTED 重发各计一次；可按接收时间窗与结果状态过滤） | 整数 | 0 至 2^53 | 是 | 0 | 是 | 否 | 处理结束与清理结束时 | 服务端累计 | 实例范围（单租户假设） | 是 | 是 | 计数查询 | 持久化 | SRC-M1-SPEC |
+| FLD-INGEST-22 | REQ-INGEST-09 | 新增 | 接入计数 | 计数对象 | 接收事件数 | 按处理流水累计的落库成功事件条数 | 整数 | 0 至 2^53 | 是 | 0 | 是 | 否 | 处理结束与清理结束时 | 服务端累计 | 实例范围（单租户假设） | 是 | 是 | 计数查询 | 持久化 | SRC-M1-SPEC |
+| FLD-INGEST-23 | REQ-INGEST-09 | 新增 | 接入计数 | 计数对象 | 失败事件数 | 按处理流水累计的逐条校验失败事件条数 | 整数 | 0 至 2^53 | 是 | 0 | 是 | 否 | 处理结束与清理结束时 | 服务端累计 | 实例范围（单租户假设） | 是 | 是 | 计数查询 | 持久化 | SRC-M1-SPEC |
+| FLD-INGEST-24 | REQ-INGEST-09 | 新增 | 接入计数 | 计数对象 | 拒收批次数 | 按处理流水累计进入 REJECTED 的次数（覆盖不回退，不按当前记录数统计） | 整数 | 0 至 2^53 | 是 | 0 | 是 | 否 | 处理结束与清理结束时 | 服务端累计 | 实例范围（单租户假设） | 是 | 是 | 计数查询 | 持久化 | SRC-M1-SPEC |
+| FLD-INGEST-25 | REQ-INGEST-09 | 新增 | 接入计数 | 计数对象 | 清理对象数 | 按处理流水累计的清理任务删除证据包对象数 | 整数 | 0 至 2^53 | 是 | 0 | 是 | 否 | 清理结束时 | 服务端累计 | 实例范围（单租户假设） | 是 | 是 | 计数查询 | 持久化 | SRC-M1-SPEC |
 | FLD-INGEST-26 | REQ-INGEST-09 | 新增 | 下载审计 | 审计记录 | 下载审计标识 | 唯一标识一次下载 | 字符串 UUID | 36 字符 | 是 | 无 | 是 | 否 | 下载时 | 服务端生成 | 实例范围（单租户假设） | 否 | 否 | 下载审计查询 | 持久化 | SRC-M1-SPEC |
 | FLD-INGEST-27 | REQ-INGEST-09 | 新增 | 下载审计 | 审计记录 | 下载时间 | 对象流返回时刻 | 时间戳 | 毫秒 | 是 | 无 | 是 | 否 | 下载时 | 服务端时钟 | 实例范围（单租户假设） | 是 | 否 | 下载审计查询 | 持久化 | SRC-M1-SPEC |
 | FLD-INGEST-28 | REQ-INGEST-09 | 新增 | 下载审计 | 审计记录 | 下载调用方标识 | 发起下载的调用方 | 字符串 | 128 字符 | 是 | 无 | 是 | 否 | 下载时 | 凭据解析 | 实例范围（单租户假设） | 否 | 否 | 下载审计查询 | 持久化 | SRC-M1-SPEC |
@@ -391,7 +394,7 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 | 编码规则ID | 需求ID | 对象/字段引用 | 变更类型 | 生成时机 | 格式/前缀 | 流水与重置规则 | 是否允许手工修改 | 业务说明 | 已核验 | Evidence ID |
 |---|---|---|---|---|---|---|---|---|---|---|
 | COD-INGEST-01 | REQ-INGEST-01 | FLD-INGEST-14 | 新增 | 接收批次时 | 沿用上报的 UUID | 沿用上报值，不重新生成，不按日期重置 | 否 | 保证批次幂等与对账一致 | 是 | SRC-M1-SPEC |
-| COD-INGEST-02 | REQ-INGEST-04 | FLD-INGEST-12 | 新增 | 对象写入时 | {instanceId}/{yyyyMMdd}/{exportId}.jfr，段间以 / 分隔 | 日期取上传时刻的 UTC 日期，格式 yyyyMMdd；各段按 RFC 3986 百分号编码；按实例每日分目录，不重置；exportId 缺失时由调用方按同格式提供对象键 | 否 | 便于定位与按前缀清理 | 是 | SRC-M1-SPEC |
+| COD-INGEST-02 | REQ-INGEST-04 | FLD-INGEST-12 | 新增 | 对象写入时 | {instanceId}/{yyyyMMdd}/{exportId}.jfr，段间以 / 分隔 | 日期取上传时刻的 UTC 日期，格式 yyyyMMdd；各段按 RFC 3986 百分号编码；作为路径参数时，客户端对完整对象键整体做 RFC 3986 百分号编码（/ 编码为 %2F），服务端在路由匹配为单个路径段后解码，未编码的 / 视为多段并返回 400；解码后对象键长度不超过 512 字符；按实例每日分目录，不重置；exportId 缺失时由调用方按同格式提供对象键 | 否 | 便于定位与按前缀清理 | 是 | SRC-M1-SPEC |
 | COD-INGEST-03 | REQ-INGEST-05 | FLD-INGEST-33 | 新增 | 查询时 | 发生时间与记录序号的组合游标 | 无流水，不重置 | 否 | 保证翻页稳定 | 是 | SRC-M1-SPEC |
 
 #### <a id="spec-unit-requirement-field-rules"></a>明细：unit:requirement.field-rules
@@ -399,7 +402,7 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 | 字段规则ID | 需求ID | 字段引用 | 规则类别 | 触发时机 | 条件 | 规则说明 | 阻断/提示 | 可观察结果 | Evidence ID |
 |---|---|---|---|---|---|---|---|---|---|
 | FRULE-INGEST-01 | REQ-INGEST-01 | FLD-INGEST-14 | 唯一性 | 批次写入时 | batchId 已存在且首次状态为 PERSISTED 或 PARTIAL | 复用首次结果，不新建批次 | 无 | 批次记录只有一条 | SRC-M1-SPEC |
-| FRULE-INGEST-06 | REQ-INGEST-01 | FLD-INGEST-14 | 覆盖 | 同 batchId 重发时 | 首次状态为 REJECTED | 以新批次记录覆盖原记录并重新处理 | 无 | 覆盖后只有一条批次记录 | SRC-M1-SPEC |
+| FRULE-INGEST-06 | REQ-INGEST-01 | FLD-INGEST-14 | 覆盖 | 同 batchId 重发时 | 首次状态为 REJECTED | 以同 batchId 新记录覆盖原记录并重新处理，不追加第二条记录 | 无 | 覆盖后同 batchId 只有一条批次记录，查询只返回覆盖后的记录 | SRC-M1-SPEC |
 | FRULE-INGEST-02 | REQ-INGEST-02 | FLD-INGEST-01 | 唯一性 | 事件写入时 | eventId 已存在 | 跳过并计入跳过计数 | 无 | 事件记录不重复 | SRC-M1-SPEC |
 | FRULE-INGEST-03 | REQ-INGEST-03 | FLD-INGEST-08 | 状态推进 | 事件落库时 | occurredAt 不早于当前最新时间 | 更新最新状态并按需追加历史行 | 无 | 最新状态与历史行一致 | SRC-M1-SPEC |
 | FRULE-INGEST-04 | REQ-INGEST-01 | FLD-INGEST-15 | 状态迁移 | 处理结束或清理时 | 状态迁移合法 | 只允许前向迁移 | 阻断非法迁移 | 状态不回退 | SRC-M1-SPEC |
@@ -421,11 +424,11 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 | ST-INGEST-01 | REQ-INGEST-01 | 无 | 批次到达并通过认证 | ROLE-COLLECTOR | 凭据有效且具备上报权限 | RECEIVED | 未认证或权限不足不得进入 RECEIVED | 接收留痕 | SRC-M1-SPEC |
 | ST-INGEST-02 | REQ-INGEST-01 | RECEIVED | 全部事件落库 | ROLE-SYSTEM | 校验通过 | PERSISTED | 有失败项时不得置 PERSISTED | 状态迁移留痕 | SRC-M1-SPEC |
 | ST-INGEST-03 | REQ-INGEST-01 | RECEIVED | 部分事件失败 | ROLE-SYSTEM | 至少一条合法事件 | PARTIAL | 全部失败时不得置 PARTIAL | 状态迁移留痕 | SRC-M1-SPEC |
-| ST-INGEST-04 | REQ-INGEST-01 | RECEIVED | 批头校验失败、全部事件非法、超时或存储不可用 | ROLE-SYSTEM | 已记录 batchId | REJECTED | 不得留下事件记录；须保留 batchId 与拒收原因 | 拒收原因留痕 | SRC-M1-SPEC |
+| ST-INGEST-04 | REQ-INGEST-01 | RECEIVED | 批头校验失败、全部事件非法或滞留超 5 分钟 | ROLE-SYSTEM | 元数据库可用且已记录 batchId | REJECTED | 存储不可用不得转 REJECTED；不得留下事件记录；须保留 batchId 与拒收原因 | 拒收原因留痕 | SRC-M1-SPEC |
 | ST-INGEST-05 | REQ-INGEST-06 | PERSISTED、PARTIAL、REJECTED | 到达留存截止时间 | ROLE-SYSTEM | 留存期已配置 | EXPIRED | RECEIVED 不得直接转 EXPIRED | 清理留痕 | SRC-M1-SPEC |
 | ST-INGEST-06 | REQ-INGEST-02 | PERSISTED、PARTIAL | 同 batchId 重发 | ROLE-COLLECTOR | 凭据有效 | 保持原状态 | 不得新建批次或重置状态 | 重发留痕 | SRC-M1-SPEC |
 | ST-INGEST-07 | REQ-INGEST-06 | EXPIRED | 任意写入或下载 | ROLE-SYSTEM 与 ROLE-OPS | 无 | 保持 EXPIRED | 不得回退到可下载状态 | 拒绝留痕 | SRC-M1-SPEC |
-| ST-INGEST-08 | REQ-INGEST-01 | REJECTED | 同 batchId 重发 | ROLE-COLLECTOR | 凭据有效且状态为 REJECTED | RECEIVED（新批次记录） | 不得在原记录上回退状态；原记录由新记录覆盖 | 重发与覆盖留痕 | SRC-M1-SPEC |
+| ST-INGEST-08 | REQ-INGEST-01 | REJECTED | 同 batchId 重发 | ROLE-COLLECTOR | 凭据有效且状态为 REJECTED | RECEIVED（同 batchId 新记录覆盖原记录，记录数不增加） | 不得追加第二条记录；不得在原记录上保留旧失败状态 | 重发与覆盖留痕；拒收计数不回退 | SRC-M1-SPEC |
 
 #### <a id="spec-unit-domain-metadata"></a>明细：unit:domain.metadata
 <!-- unit:domain.metadata -->
@@ -439,20 +442,20 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 <!-- unit:contract.catalog -->
 | Contract ID | 需求ID | Design ID | 类型 | 接口名称 | 接口用途 | 调用方向 | 对接方式 | 数据流向 | 调用方 | 提供方 | 版本/兼容策略 | 认证与授权依据 | 幂等控制 | 异常处理方案 | 超时/重试/限流 | 审计/关联ID | Evidence ID |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| CTR-INGEST-01 | REQ-INGEST-01 | N/A | HTTP | 证据批次接收 | 接收事件与对象引用并持久化 | 入站，采集侧调用本服务 | HTTPS 与 JSON 批次 | 采集侧到接入侧单向 | PDA-PROBE | PDA-INGEST | v1，新增字段向后兼容 | 上报权限（ROLE-COLLECTOR）；凭据方式待确认，见 Q-INGEST-03 | batchId 与 eventId 双重幂等；REJECTED 允许同 batchId 重发并覆盖原记录 | 批头或全部事件非法回 400 BAD_BATCH 并保留 REJECTED 记录；存储失败整批回滚回 503 | 单批处理上限 30 秒，体积上限 5 MB，并发上限 4；调用方对 429 与 503 最多重试 3 次、指数退避 1/2/4 秒（可调），超限丢弃并计数 | batchId 与 eventId | SRC-M1-SPEC |
+| CTR-INGEST-01 | REQ-INGEST-01 | N/A | HTTP | 证据批次接收 | 接收事件与对象引用并持久化 | 入站，采集侧调用本服务 | HTTPS 与 JSON 批次 | 采集侧到接入侧单向 | PDA-PROBE | PDA-INGEST | v1，新增字段向后兼容 | 上报权限（ROLE-COLLECTOR）；鉴权方式为 G2 设计输入，见 Q-INGEST-03 | batchId 与 eventId 双重幂等；REJECTED 允许同 batchId 重发并以新记录覆盖原记录（不追加记录）；首次仍在 RECEIVED 且等待 5 秒未完成时返回 202 与当前状态 | 批头或全部事件非法回 400 BAD_BATCH 并保留 REJECTED 记录；元数据库不可用时回 503 且不写批次记录；对象存储不可用或处理超时回 503 并保留 RECEIVED 由滞留补偿处置 | 单批处理上限 30 秒，体积上限 5 MB，并发上限 4；调用方对 429 与 503 最多重试 3 次、指数退避 1/2/4 秒（可调），超限丢弃并计数 | batchId 与 eventId | SRC-M1-SPEC |
 | CTR-INGEST-02 | REQ-INGEST-05 | N/A | HTTP | 证据查询与下载审计查询 | 按条件查询批次与事件，或按对象键与下载时间窗查询下载审计 | 入站，查询方调用本服务 | HTTPS 与 JSON | 接入侧到查询方单向 | ROLE-OPS | PDA-INGEST | v1，新增过滤条件向后兼容 | 查询权限（ROLE-OPS） | 只读 | 条件或游标非法回 BAD_QUERY；硬超时回 QUERY_TIMEOUT | 单次查询 p95 目标 3 秒、硬超时 10 秒，超时返回 503 QUERY_TIMEOUT 并允许最多 3 次指数退避 1/2/4 秒重试（可调）；分页上限 500 条 | traceId 与 batchId | SRC-M1-SPEC |
-| CTR-INGEST-03 | REQ-INGEST-04 | N/A | HTTP | 证据包上传与下载 | 接收证据包对象并提供授权下载 | 双向，采集侧上传，查询方下载 | HTTPS 二进制流 | 双向 | ROLE-COLLECTOR 与 ROLE-OPS | PDA-INGEST | v1，对象键与校验和稳定 | 上传需上报权限（ROLE-COLLECTOR），下载需查询权限（ROLE-OPS）；未认证 401、无权限 403；凭据方式待确认，见 Q-INGEST-03 | 对象键与校验和决定是否重复写入 | 未认证回 UNAUTHENTICATED，无权限回 FORBIDDEN，校验失败回 400，超限回 413 | 连接超时 5 秒、读取超时 60 秒，单对象上限 200 MB；可重试错误最多 3 次、指数退避 1/2/4 秒（可调），401 与 403 不重试 | objectKey 与下载调用方标识 | SRC-M1-SPEC |
-| CTR-INGEST-04 | REQ-INGEST-09 | N/A | HTTP | 接入计数查询 | 查询接收批次、事件、失败、拒收与清理计数 | 入站，查询方调用本服务 | HTTPS 与 JSON | 接入侧到查询方单向 | ROLE-OPS | PDA-INGEST | v1，新增计数向后兼容 | 查询权限（ROLE-OPS） | 只读 | 未认证回 401，无权限回 403，统计不可用回 503 | 单次查询硬超时 10 秒，允许最多 3 次指数退避 1/2/4 秒重试（可调） | 查询方标识 | SRC-M1-SPEC |
+| CTR-INGEST-03 | REQ-INGEST-04 | N/A | HTTP | 证据包上传与下载 | 接收证据包对象并提供授权下载 | 双向，采集侧上传，查询方下载 | HTTPS 二进制流 | 双向 | ROLE-COLLECTOR 与 ROLE-OPS | PDA-INGEST | v1，对象键与校验和稳定 | 上传需上报权限（ROLE-COLLECTOR），下载需查询权限（ROLE-OPS）；未认证 401、无权限 403；鉴权方式为 G2 设计输入，见 Q-INGEST-03 | 对象键与校验和决定是否重复写入 | 未认证回 UNAUTHENTICATED，无权限回 FORBIDDEN，校验失败回 400，超限回 413 | 连接超时 5 秒、读取超时 60 秒，单对象上限 200 MB；可重试错误最多 3 次、指数退避 1/2/4 秒（可调），401 与 403 不重试 | objectKey 与下载调用方标识 | SRC-M1-SPEC |
+| CTR-INGEST-04 | REQ-INGEST-09 | N/A | HTTP | 接入计数查询 | 按可选接收时间窗与结果状态查询接收批次、事件、失败、拒收与清理累计计数 | 入站，查询方调用本服务 | HTTPS 与 JSON | 接入侧到查询方单向 | ROLE-OPS | PDA-INGEST | v1，新增计数向后兼容 | 查询权限（ROLE-OPS） | 只读；支持 from、to、batchStatus 过滤，无参数时为全量累计 | 未认证回 401，无权限回 403，统计不可用回 503 | 单次查询硬超时 10 秒，允许最多 3 次指数退避 1/2/4 秒重试（可调） | 查询方标识 | SRC-M1-SPEC |
 
 #### <a id="spec-unit-contract-operations"></a>明细：unit:contract.operations
 <!-- unit:contract.operations -->
 | Contract ID | Operation ID | 类型 | 方法/事件 | 路径/主题 | 操作语义 | 请求模型引用 | 响应模型引用 | 错误模型引用 | 成功条件 | 重复/部分成功结果 | Evidence ID |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| CTR-INGEST-01 | OP-INGEST-01 | HTTP | POST | /evidence/batches | 接收一批证据事件与对象引用 | MOD-INGEST-BATCH | MOD-INGEST-RESULT | contract.errors | 批次进入 PERSISTED | 重复 batchId 返回首次结果；部分失败返回 PARTIAL | SRC-M1-SPEC |
+| CTR-INGEST-01 | OP-INGEST-01 | HTTP | POST | /evidence/batches | 接收一批证据事件与对象引用 | MOD-INGEST-BATCH | MOD-INGEST-RESULT | contract.errors | 批次进入 PERSISTED；首次仍在 RECEIVED 且等待 5 秒未完成时返回 202 与首次当前状态 | 重复 batchId 返回首次结果；首次为 REJECTED 时覆盖重发；部分失败返回 PARTIAL；等待超时返回 202（batchStatus=RECEIVED） | SRC-M1-SPEC |
 | CTR-INGEST-02 | OP-INGEST-02 | HTTP | GET | /evidence | 按条件查询批次与事件 | MOD-INGEST-QUERY | MOD-INGEST-LIST | contract.errors | 返回匹配记录与游标 | 无匹配返回空列表 | SRC-M1-SPEC |
-| CTR-INGEST-03 | OP-INGEST-03 | HTTP | PUT | /evidence/objects/{objectKey} | 上传证据包对象 | MOD-INGEST-OBJ | MOD-INGEST-RESULT | contract.errors | 对象写入且校验和一致 | 同键同校验和返回成功不重复写入 | SRC-M1-SPEC |
-| CTR-INGEST-03 | OP-INGEST-04 | HTTP | GET | /evidence/objects/{objectKey} | 下载证据包对象 | N/A | MOD-INGEST-OBJ | contract.errors | 返回对象流并留审计 | 未授权返回 403，已过期返回 400 | SRC-M1-SPEC |
-| CTR-INGEST-04 | OP-INGEST-05 | HTTP | GET | /evidence/stats | 查询接入计数 | N/A | MOD-INGEST-STATS | contract.errors | 返回五项计数 | 只读，重复调用不改变计数 | SRC-M1-SPEC |
+| CTR-INGEST-03 | OP-INGEST-03 | HTTP | PUT | /evidence/objects/{objectKey} | 上传证据包对象（objectKey 整体 RFC 3986 编码后作为单路径段） | MOD-INGEST-OBJ | MOD-INGEST-RESULT | contract.errors | 对象写入且校验和一致 | 同键同校验和返回成功不重复写入 | SRC-M1-SPEC |
+| CTR-INGEST-03 | OP-INGEST-04 | HTTP | GET | /evidence/objects/{objectKey} | 下载证据包对象（objectKey 整体 RFC 3986 编码后作为单路径段） | N/A | MOD-INGEST-OBJ | contract.errors | 返回对象流并留审计 | 未授权返回 403，已过期返回 400 | SRC-M1-SPEC |
+| CTR-INGEST-04 | OP-INGEST-05 | HTTP | GET | /evidence/stats | 查询接入计数（可选 from、to、batchStatus） | MOD-INGEST-STATS（查询参数 from、to、batchStatus） | MOD-INGEST-STATS | contract.errors | 返回五项累计计数（无参数时为全量累计） | 只读，重复调用不改变计数 | SRC-M1-SPEC |
 
 #### <a id="spec-unit-contract-fields"></a>明细：unit:contract.fields
 <!-- unit:contract.fields -->
@@ -474,10 +477,11 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 | CTR-INGEST-01 | MOD-INGEST-BATCH | 入站 | lostCount | 丢失计数 | 证据批次 | FLD-INGEST-17 | 整数 | 可空 | 非负 | 原样存储 | 空值写 0 | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-01 | MOD-INGEST-BATCH | 入站 | coverageRange | 覆盖区间 | 证据批次 | FLD-INGEST-18 | 时间区间 | 可空 | ISO 8601 | 原样存储 | 空值省略 | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-01 | MOD-INGEST-RESULT | 出站 | batchId | 批次标识 | 证据批次 | FLD-INGEST-14 | 字符串 | 必填 | 36 字符 | 原样回显 | 无 | 否 | 无 | SRC-M1-SPEC |
-| CTR-INGEST-01 | MOD-INGEST-RESULT | 出站 | batchStatus | 批次状态 | 证据批次 | FLD-INGEST-15 | 枚举 | 必填 | PERSISTED、PARTIAL、REJECTED | 服务端判定后回显 | 无 | 否 | 新增枚举值需兼容 | SRC-M1-SPEC |
+| CTR-INGEST-01 | MOD-INGEST-RESULT | 出站 | batchStatus | 批次状态 | 证据批次 | FLD-INGEST-15 | 枚举 | 必填 | PERSISTED、PARTIAL、REJECTED、RECEIVED（仅 202 幂等重发等待超时） | 服务端判定后回显；202 时为首次当前状态 RECEIVED | 无 | 否 | 新增枚举值需兼容 | SRC-M1-SPEC |
 | CTR-INGEST-01 | MOD-INGEST-RESULT | 出站 | acceptedCount | 已接收事件数 | 证据批次 | FLD-INGEST-29 | 整数 | 必填 | 非负 | 落库成功的事件数 | 无 | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-01 | MOD-INGEST-RESULT | 出站 | skippedCount | 跳过事件数 | 证据事件 | FLD-INGEST-30 | 整数 | 可空 | 非负 | 重复 eventId 的条数 | 空值写 0 | 否 | 新增字段向后兼容 | SRC-M1-SPEC |
 | CTR-INGEST-01 | MOD-INGEST-RESULT | 出站 | rejectedEvents[] | 失败事件列表 | 证据事件 | FLD-INGEST-31 | 数组 | 可空 | 含 eventId 与原因 | PARTIAL 与全部事件非法时列出 | 空数组表示无失败项 | 否 | 新增字段向后兼容 | SRC-M1-SPEC |
+| CTR-INGEST-01 | MOD-INGEST-RESULT | 出站 | httpStatus | 响应状态码 | 证据批次 | N/A（响应元数据） | 整数 | 必填 | 200 或 202 | 200 表示处理完成；202 表示首次仍在 RECEIVED，响应体含 batchId、batchStatus=RECEIVED、acceptedCount=0、skippedCount=0、rejectedEvents=[] | 无 | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-02 | MOD-INGEST-QUERY | 入站 | instanceId | 实例标识 | 证据批次 | FLD-INGEST-05 | 字符串 | 可空 | 64 字符 | 等值过滤 | 空值不过滤 | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-02 | MOD-INGEST-QUERY | 入站 | traceId | 链路标识 | 证据事件 | FLD-INGEST-03 | 字符串 | 可空 | 32 至 64 字符 | 等值过滤 | 空值不过滤 | 否 | 无 | SRC-M1-SW |
 | CTR-INGEST-02 | MOD-INGEST-QUERY | 入站 | nodeId | 节点键 | 证据事件 | FLD-INGEST-02 | 字符串 | 可空 | 128 字符 | 等值过滤 | 空值不过滤 | 否 | 无 | SRC-M1-SPEC |
@@ -512,18 +516,21 @@ GAP 表已按 `CONFIRM-M1-10` 回填；目标版本标品能力仍为未知，�
 | CTR-INGEST-02 | MOD-INGEST-LIST | 出站 | nextCursor | 下一页游标 | 查询结果 | FLD-INGEST-33 | 字符串 | 可空 | 组合游标 | 末页为空 | 无 | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-02 | MOD-INGEST-LIST | 出站 | total | 匹配总数 | 查询结果 | FLD-INGEST-32 | 整数 | 必填 | 非负 | 精确计数 | 无 | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-02 | MOD-INGEST-LIST | 出站 | gap | 缺口提示 | 证据批次 | FLD-INGEST-18 | 字符串 | 可空 | 文本 | 由覆盖区间与丢失计数生成 | 无缺口时不返回该键 | 否 | 无 | SRC-M1-SPEC |
-| CTR-INGEST-03 | MOD-INGEST-OBJ | 入站 | objectKey | 对象键 | 证据包 | FLD-INGEST-12 | 字符串 | 必填 | 512 字符 | 路径参数原样存储 | 缺失回 BAD_BATCH | 否 | 无 | SRC-M1-SPEC |
+| CTR-INGEST-03 | MOD-INGEST-OBJ | 入站 | objectKey | 对象键 | 证据包 | FLD-INGEST-12 | 字符串 | 必填 | 解码后 512 字符 | 路径参数整体按 RFC 3986 百分号编码传输，服务端在单路径段匹配后解码并原样存储；未编码的 / 视为多段并回 BAD_BATCH | 缺失回 BAD_BATCH | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-03 | MOD-INGEST-OBJ | 入站 | checksum | 对象校验和 | 证据包 | FLD-INGEST-13 | 字符串 | 必填 | SHA-256 十六进制小写 64 字符 | 按 SHA-256 计算后比对 | 不一致回 CHECKSUM_MISMATCH | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-03 | MOD-INGEST-OBJ | 入站 | contentLength | 对象字节数 | 证据包 | FLD-INGEST-13 | 整数 | 必填 | 0 至 209715200 | 超过上限回 OBJECT_TOO_LARGE | 缺失回 BAD_BATCH | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-03 | MOD-INGEST-RESULT | 出站 | objectKey | 对象键 | 证据包 | FLD-INGEST-12 | 字符串 | 必填 | 512 字符 | 写入后回显 | 无 | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-03 | MOD-INGEST-RESULT | 出站 | objectUploadTime | 对象上传时间 | 证据包 | FLD-INGEST-35 | 时间戳 | 必填 | 毫秒 | 服务端时钟 | 无 | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-03 | MOD-INGEST-RESULT | 出站 | checksum | 对象校验和 | 证据包 | FLD-INGEST-13 | 字符串 | 必填 | SHA-256 十六进制小写 64 字符 | 回显计算值 | 无 | 否 | 无 | SRC-M1-SPEC |
 | CTR-INGEST-03 | MOD-INGEST-OBJ | 出站 | objectStream | 对象字节流 | 证据包 | FLD-INGEST-12 | 二进制流 | 必填 | 无 | 授权后返回 | 无权限回 FORBIDDEN | 否 | 无 | SRC-M1-SPEC |
-| CTR-INGEST-04 | MOD-INGEST-STATS | 出站 | receivedBatchCount | 接收批次数 | 接入计数 | FLD-INGEST-21 | 整数 | 必填 | 非负 | 按状态与时间窗累计 | 无 | 否 | 新增字段向后兼容 | SRC-M1-SPEC |
+| CTR-INGEST-04 | MOD-INGEST-STATS | 入站 | from | 处理接收时间下限 | 接入计数 | FLD-INGEST-16 | 时间戳 | 可空 | 毫秒 | 按计数事件对应的接收时间过滤下限 | 空值不设下限 | 否 | 新增参数向后兼容 | SRC-M1-SPEC |
+| CTR-INGEST-04 | MOD-INGEST-STATS | 入站 | to | 处理接收时间上限 | 接入计数 | FLD-INGEST-16 | 时间戳 | 可空 | 毫秒 | 按计数事件对应的接收时间过滤上限 | 空值不设上限 | 否 | 新增参数向后兼容 | SRC-M1-SPEC |
+| CTR-INGEST-04 | MOD-INGEST-STATS | 入站 | batchStatus | 结果状态过滤 | 接入计数 | FLD-INGEST-15 | 枚举 | 可空 | 五个取值 | 按处理流水的结果状态过滤；cleanedObjectCount 不受该参数影响 | 空值不过滤 | 否 | 新增参数向后兼容 | SRC-M1-SPEC |
+| CTR-INGEST-04 | MOD-INGEST-STATS | 出站 | receivedBatchCount | 接收批次数 | 接入计数 | FLD-INGEST-21 | 整数 | 必填 | 非负 | 按处理流水累计；可按 batchStatus 与接收时间窗过滤 | 无 | 否 | 新增字段向后兼容 | SRC-M1-SPEC |
 | CTR-INGEST-04 | MOD-INGEST-STATS | 出站 | receivedEventCount | 接收事件数 | 接入计数 | FLD-INGEST-22 | 整数 | 必填 | 非负 | 落库成功事件累计 | 无 | 否 | 新增字段向后兼容 | SRC-M1-SPEC |
 | CTR-INGEST-04 | MOD-INGEST-STATS | 出站 | failedEventCount | 失败事件数 | 接入计数 | FLD-INGEST-23 | 整数 | 必填 | 非负 | 校验失败事件累计 | 无 | 否 | 新增字段向后兼容 | SRC-M1-SPEC |
-| CTR-INGEST-04 | MOD-INGEST-STATS | 出站 | rejectedBatchCount | 拒收批次数 | 接入计数 | FLD-INGEST-24 | 整数 | 必填 | 非负 | REJECTED 批次累计 | 无 | 否 | 新增字段向后兼容 | SRC-M1-SPEC |
-| CTR-INGEST-04 | MOD-INGEST-STATS | 出站 | cleanedObjectCount | 清理对象数 | 接入计数 | FLD-INGEST-25 | 整数 | 必填 | 非负 | 清理任务删除对象累计 | 无 | 否 | 新增字段向后兼容 | SRC-M1-SPEC |
+| CTR-INGEST-04 | MOD-INGEST-STATS | 出站 | rejectedBatchCount | 拒收批次数 | 接入计数 | FLD-INGEST-24 | 整数 | 必填 | 非负 | 按处理流水累计进入 REJECTED 的次数，覆盖不回退 | 无 | 否 | 新增字段向后兼容 | SRC-M1-SPEC |
+| CTR-INGEST-04 | MOD-INGEST-STATS | 出站 | cleanedObjectCount | 清理对象数 | 接入计数 | FLD-INGEST-25 | 整数 | 必填 | 非负 | 按清理时间窗累计清理任务删除对象数，batchStatus 不适用 | 无 | 否 | 新增字段向后兼容 | SRC-M1-SPEC |
 
 #### <a id="spec-unit-contract-errors"></a>明细：unit:contract.errors
 <!-- unit:contract.errors -->
@@ -576,7 +583,9 @@ sequenceDiagram
     alt BDD-INGEST-12 未认证或无权限
         I-->>P: 401 或 403
     else BDD-INGEST-03 批次键已存在且为 PERSISTED 或 PARTIAL
-        I-->>P: 返回首次结果；首次未完成最多等待 5 秒，超时返回 202
+        I-->>P: 返回首次结果
+    else BDD-INGEST-22 批次键已存在且首次仍在 RECEIVED
+        I-->>P: 等待 5 秒，未完成返回 202 与首次当前状态 RECEIVED
     else BDD-INGEST-02 批头校验失败
         I->>D: RULE-INGEST-01 写入 REJECTED 记录且事件数为 0
         I-->>P: 400 BAD_BATCH
@@ -585,6 +594,8 @@ sequenceDiagram
         I-->>P: 400 BAD_BATCH 与全部失败事件
     else ERR-INGEST-04 或 ERR-INGEST-05 并发或体积超限
         I-->>P: 429 或 413
+    else ERR-INGEST-06 存储不可用
+        I-->>P: 整批回滚返回 503；元数据库不可用不写批次记录，否则保留 RECEIVED 由补偿处置
     else BDD-INGEST-01 正常处理
         I->>D: RULE-INGEST-03 与 RULE-INGEST-04 去重并收敛节点状态
         alt 全部成功
@@ -617,10 +628,10 @@ sequenceDiagram
 <!-- unit:requirement.processes -->
 | 流程ID | 需求ID | 流程类型 | 触发 | 角色动作 | 系统处理 | 状态变化 | 下游影响 | 可观察结果 |
 |---|---|---|---|---|---|---|---|---|
-| FLOW-INGEST-01 | REQ-INGEST-01 | 接收 | 批次到达 | ROLE-COLLECTOR 提交批次 | 认证、校验、去重、落库；REJECTED 批次同 batchId 重发时覆盖原记录 | 无到 RECEIVED 再到 PERSISTED、PARTIAL 或 REJECTED | 查询可见 | 批次状态与计数可查 |
+| FLOW-INGEST-01 | REQ-INGEST-01 | 接收 | 批次到达 | ROLE-COLLECTOR 提交批次 | 认证、校验、去重、落库；REJECTED 批次同 batchId 重发时以新记录覆盖原记录，不追加记录 | 无到 RECEIVED 再到 PERSISTED、PARTIAL 或 REJECTED | 查询可见 | 批次状态与计数可查 |
 | FLOW-INGEST-02 | REQ-INGEST-03 | 更新 | 事件落库 | 无 | 按节点键与发生时间更新最新状态并追加历史 | 节点最新状态变化 | 查询可见 | 最新状态与历史行一致 |
 | FLOW-INGEST-03 | REQ-INGEST-04 | 对象 | 证据包上传或下载 | ROLE-COLLECTOR 上传、ROLE-OPS 下载 | 鉴权、校验和比对、敏感扫描、存储写入并记录上传时间、授权下载与审计 | 对象写入或读取 | 证据包可取回 | 对象键、上传时间与审计记录可查 |
-| FLOW-INGEST-04 | REQ-INGEST-06 | 清理 | 系统定时任务每 1 小时到达（初值可调） | ROLE-MAINT 查看清理结果或手工触发重跑 | 到期批次置 EXPIRED 并删除对象；孤儿对象按上传时间同日到期删除；RECEIVED 超过 5 分钟置 REJECTED | 终态到 EXPIRED 或 RECEIVED 到 REJECTED | 存储释放 | 清理与拒收计数可查 |
+| FLOW-INGEST-04 | REQ-INGEST-06 | 清理 | 每 1 小时清理任务与独立的 1 分钟滞留补偿扫描到达（初值可调） | ROLE-MAINT 查看清理结果 | 到期批次置 EXPIRED 并删除对象；孤儿对象按上传时间同日到期删除；RECEIVED 超过 5 分钟由 1 分钟扫描置 REJECTED | 终态到 EXPIRED 或 RECEIVED 到 REJECTED | 存储释放 | 清理与拒收计数可查 |
 | FLOW-INGEST-05 | REQ-INGEST-05 | 查询 | 查询请求到达 | ROLE-OPS 提交条件 | 鉴权、过滤、排序、分页；超时返回 QUERY_TIMEOUT | 无状态变化 | 无 | 记录、游标与总数可核对 |
 | FLOW-INGEST-06 | REQ-INGEST-09 | 查询 | 计数查询请求到达 | ROLE-OPS 发起查询 | 鉴权并读取五项计数；超时返回 QUERY_TIMEOUT | 无状态变化 | 无 | 五项计数可核对 |
 
@@ -631,9 +642,12 @@ sequenceDiagram
 flowchart TD
     A["批次到达 REQ-INGEST-01"] --> B{"认证与权限 RULE-INGEST-13"}
     B -->|未认证或无权限 ERR-INGEST-02| B1["返回 401 或 403"]
-    B -->|通过| C{"batchId 已存在且为 PERSISTED 或 PARTIAL RULE-INGEST-02"}
-    C -->|是 BDD-INGEST-03| C1["返回首次结果"]
-    C -->|否| D{"体积与并发 RULE-INGEST-08"}
+    B -->|通过| C{"batchId 已存在 RULE-INGEST-02"}
+    C -->|"PERSISTED 或 PARTIAL BDD-INGEST-03"| C1["返回首次结果"]
+    C -->|"REJECTED 重发 ST-INGEST-08"| C3["覆盖原记录后重新处理"]
+    C -->|"RECEIVED 且等待超时 BDD-INGEST-22"| C4["返回 202 与首次当前状态"]
+    C -->|不存在| D{"体积与并发 RULE-INGEST-08"}
+    C3 --> D
     D -->|超过 5 MB ERR-INGEST-04| D1["返回 413"]
     D -->|并发超过 4 ERR-INGEST-05| D2["返回 429"]
     D -->|通过| E{"批头校验 RULE-INGEST-01"}
@@ -645,7 +659,7 @@ flowchart TD
     G -->|是| G1["跳过并计数"]
     G -->|否| H["按 nodeId 与 occurredAt 更新状态 RULE-INGEST-04"]
     H --> I{"存储写入 RULE-INGEST-12"}
-    I -->|失败或超时 ERR-INGEST-06| I1["整批回滚并返回 503"]
+    I -->|失败或超时 ERR-INGEST-06| I1["整批回滚并返回 503；不写 REJECTED"]
     I -->|成功| J{"是否存在失败事件"}
     J -->|否 BDD-INGEST-01| K["PERSISTED ST-INGEST-02"]
     J -->|是 BDD-INGEST-05| L["PARTIAL 并返回失败列表 ST-INGEST-03"]
@@ -655,20 +669,23 @@ flowchart TD
     E2 --> M
     M --> N["结束"]
     C1 --> N
+    C4 --> N
     D1 --> N
     D2 --> N
     I1 --> N
     O["清理周期到达 REQ-INGEST-06"] --> P{"超过留存期且状态可清理 RULE-INGEST-10"}
     P -->|是 BDD-INGEST-10| Q["置 EXPIRED 并删除对象 ST-INGEST-05"]
-    P -->|否| P2{"RECEIVED 超过 5 分钟 RULE-INGEST-17"}
-    P2 -->|是 BDD-INGEST-21| Q2["置 REJECTED 并计入拒收数"]
-    P2 -->|否| O2{"孤儿对象超过留存期 RULE-INGEST-16"}
+    P -->|否| O2{"孤儿对象超过留存期 RULE-INGEST-16"}
     O2 -->|是 BDD-INGEST-20| Q3["删除孤儿对象并计入清理对象数"]
     O2 -->|否| R["跳过"]
+    R2["滞留补偿扫描每 1 分钟到达 RULE-INGEST-17"] --> P2{"批次处于 RECEIVED 超过 5 分钟 RULE-INGEST-17"}
+    P2 -->|是 BDD-INGEST-21| Q2["置 REJECTED 并计入拒收数"]
+    P2 -->|否| R3["跳过"]
     Q --> S["结束"]
     Q2 --> S
     Q3 --> S
     R --> S
+    R3 --> S
     T["查询请求 REQ-INGEST-05"] --> U{"条件与游标合法 RULE-INGEST-11"}
     U -->|否 ERR-INGEST-07| V["返回 400 BAD_QUERY"]
     U -->|是| U2{"超过硬超时 10 秒"}
