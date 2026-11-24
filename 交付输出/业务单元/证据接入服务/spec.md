@@ -4,9 +4,9 @@ specSetId: "SPECSET-PDA-COSMIC7"
 specSetVersion: "0.1.0"
 unitId: "PDA-INGEST"
 unitType: "API"
-version: "0.1.0"
-previousVersion: "N/A"
-changeLevel: "INITIAL"
+version: "0.2.0"
+previousVersion: "0.1.0"
+changeLevel: "MINOR"
 status: "DRAFT"
 title: "证据接入服务"
 owner: "监控工程维护方"
@@ -18,13 +18,13 @@ baselineState: "N/A"
 
 # Spec：证据接入服务
 
-> 状态 `DRAFT`。本文件已按 Unit Spec 模板补齐需求分区并登记进 `manifest.md`，尚未进入 Snapshot，G1 未评估。部署位置、存储与租户隔离未确认，见第 9 章开放问题。
+> 状态 `DRAFT`。本文件已按 Unit Spec 模板补齐需求分区并登记进 `manifest.md`，G1 未评估。项目方已于 2026-11-24 答复 M1 业务确认清单 18 项：存储沿用现有 PostgreSQL 与 S3 兼容存储；部署位置与租户隔离仍未确认，见第 9 章开放问题。
 
 | 项目 | 内容来源 |
 |---|---|
 | 文档 ID、版本、状态 | 本文 frontmatter 的 unitId、version、status |
 | 负责人 / 评审人 | 负责人：监控工程维护方；验收负责人：项目方；评审记录见第 10 章 |
-| 更新日期 | 2026-11-24（首个候选版本，含独立质检修正） |
+| 更新日期 | 2026-11-24（首个候选版本含独立质检修正；同日按项目方确认回填确认字段） |
 | 对应计划 | 未生成 `plan.md`；进入设计阶段后派生 |
 
 ## 0. 概述与核心逻辑
@@ -121,7 +121,7 @@ baselineState: "N/A"
 
 ## 8. 约束与假设
 
-约束：服务只读业务库，不写入业务数据；证据包仅存脱敏后的文件；真实部署位置与租户隔离未确认。假设：目标环境提供 PostgreSQL 与 S3 兼容存储，或允许在本地 Docker 中以等价组件替代验证。
+约束：服务只读业务库，不写入业务数据；证据包仅存脱敏后的文件；项目方确认存储沿用现有 PostgreSQL 与 S3 兼容存储（2026-11-24），真实部署位置与租户隔离未确认。假设：现有存储可直接接入，或在本地 Docker 中以等价组件替代验证。
 
 ## 9. 开放问题
 
@@ -153,7 +153,7 @@ baselineState: "N/A"
 <!-- unit:baseline.behaviors -->
 | Baseline ID | 入口/对象 | 当前行为 | 扩展点 | 依赖 | Evidence ID | 置信度 | 知识缺口 |
 |---|---|---|---|---|---|---|---|
-| BASE-M1-INGEST-01 | 服务端接口 | 现状无证据接入服务，M0 只有本地监控栈运行验证，无事件表与对象存储写入 | 新增服务与接口 | PostgreSQL、S3 兼容存储 | SRC-M1-M0 | 高 | 部署位置、存储形态与租户隔离未确认 |
+| BASE-M1-INGEST-01 | 服务端接口 | 现状无证据接入服务，M0 只有本地监控栈运行验证，无事件表与对象存储写入 | 新增服务与接口 | PostgreSQL、S3 兼容存储 | SRC-M1-M0 | 高 | 部署位置与租户隔离未确认；存储形态已确认为沿用现有 PostgreSQL 与 S3 兼容存储 |
 
 #### <a id="spec-unit-applicability"></a>明细：unit:applicability
 <!-- unit:applicability -->
@@ -185,15 +185,15 @@ baselineState: "N/A"
 <!-- unit:requirement.objectives -->
 | 目标ID | 需求ID | 目标类型 | 目标来源ID | 当前问题 | 业务影响 | 目标结果 | 现状基线 | 目标值/判定标准 | 测量口径/环境/时间窗 | 范围内 | 范围外 | 确认状态 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| OBJ-INGEST-01 | REQ-INGEST-01 | 数据完整性 | SRC-M1-SPEC | 无服务端接收能力 | 证据无法沉淀 | 合法批次落库并返回明确批次状态 | 无服务（BASE-M1-INGEST-01） | 合法批次返回 PERSISTED 且事件数与请求一致；非法批次返回 400 BAD_BATCH 且事件数为 0 | 本地 Docker 合成上报 | 接收与校验 | 批量离线导入 | 未确认 |
-| OBJ-INGEST-02 | REQ-INGEST-02 | 数据完整性 | SRC-M1-SPEC | 重试会产生重复数据 | 证据被重复计数 | 重复批次与重复事件不产生重复记录 | 无服务（BASE-M1-INGEST-01） | 同 batchId 重发返回首次结果；同 eventId 重发不新增记录 | 本地合成重复上报 | 幂等 | 跨实例分布式去重调优 | 未确认 |
-| OBJ-INGEST-03 | REQ-INGEST-03 | 可追溯性 | SRC-M1-SPEC | 同一节点状态无法收敛 | 长事务状态误判 | 节点最新状态按发生时间收敛且保留历史 | 无服务（BASE-M1-INGEST-01） | 迟到 END 到达后最新状态为 COMPLETED，原 UNKNOWN_END 行保留 | 本地合成乱序上报 | 节点状态收敛 | 业务语义推断 | 未确认 |
-| OBJ-INGEST-04 | REQ-INGEST-04 | 安全合规 | SRC-M1-SPEC | 证据包可能含敏感内容 | 敏感数据入仓 | 证据包校验和一致、超限与敏感命中被拒绝 | 无服务（BASE-M1-INGEST-01） | 校验和不符返回 400；超过 200 MB 返回 413；命中敏感模式拒绝且不落对象存储 | 本地上传合成证据包 | 对象校验 | 对象加密算法选型 | 未确认 |
-| OBJ-INGEST-05 | REQ-INGEST-05 | 可用性 | SRC-M1-SPEC | 证据无法检索 | 排障效率低 | 可按时间、实例、链路、节点与批次状态查询 | 无服务（BASE-M1-INGEST-01） | 条件查询返回匹配记录，分页上限 500 条，超时 10 秒返回 BAD_QUERY | 本地合成数据查询 | 查询接口 | 图形化检索 | 未确认 |
-| OBJ-INGEST-06 | REQ-INGEST-06 | 容量 | SRC-M1-SPEC | 数据无清理会撑满存储 | 存储成本不可控 | 到期数据置 EXPIRED 并删除对象 | 无服务（BASE-M1-INGEST-01） | 留存期初值 7 天；到期后批次状态为 EXPIRED 且对象不可下载 | 本地缩短留存期验证 | 留存与清理 | 冷备归档 | 未确认 |
-| OBJ-INGEST-07 | REQ-INGEST-07 | 稳定性 | SRC-M1-SPEC | 上报可能压垮服务 | 接入侧成为故障点 | 处理时限与并发超限有明确拒绝 | 无服务（BASE-M1-INGEST-01） | 单批处理不超过 30 秒；并发超过 4 返回 429；批次超过 5 MB 返回 413 | 本地并发与超限注入 | 时限与限额 | 集群扩容策略 | 未确认 |
-| OBJ-INGEST-08 | REQ-INGEST-08 | 安全合规 | SRC-M1-SPEC | 接口无认证会被滥用 | 证据可被读取或伪造 | 未认证请求被拒绝，查询按最小授权 | 无服务（BASE-M1-INGEST-01） | 无凭据返回 401；无查询授权返回 403 | 本地无凭据与低权限调用 | 认证授权 | 企业统一身份对接 | 未确认 |
-| OBJ-INGEST-09 | REQ-INGEST-09 | 可观测性 | SRC-M1-SPEC | 接入质量无法对账 | 丢失与拒收不可解释 | 接收、拒收、部分失败与清理可计数 | 无服务（BASE-M1-INGEST-01） | 每批次状态与计数可查，拒收原因可读 | 本地合成各类失败 | 计数与对账 | 监控大盘 | 未确认 |
+| OBJ-INGEST-01 | REQ-INGEST-01 | 数据完整性 | SRC-M1-SPEC | 无服务端接收能力 | 证据无法沉淀 | 合法批次落库并返回明确批次状态 | 无服务（BASE-M1-INGEST-01） | 合法批次返回 PERSISTED 且事件数与请求一致；非法批次返回 400 BAD_BATCH 且事件数为 0 | 本地 Docker 合成上报 | 接收与校验 | 批量离线导入 | 已确认 |
+| OBJ-INGEST-02 | REQ-INGEST-02 | 数据完整性 | SRC-M1-SPEC | 重试会产生重复数据 | 证据被重复计数 | 重复批次与重复事件不产生重复记录 | 无服务（BASE-M1-INGEST-01） | 同 batchId 重发返回首次结果；同 eventId 重发不新增记录 | 本地合成重复上报 | 幂等 | 跨实例分布式去重调优 | 已确认 |
+| OBJ-INGEST-03 | REQ-INGEST-03 | 可追溯性 | SRC-M1-SPEC | 同一节点状态无法收敛 | 长事务状态误判 | 节点最新状态按发生时间收敛且保留历史 | 无服务（BASE-M1-INGEST-01） | 迟到 END 到达后最新状态为 COMPLETED，原 UNKNOWN_END 行保留 | 本地合成乱序上报 | 节点状态收敛 | 业务语义推断 | 已确认 |
+| OBJ-INGEST-04 | REQ-INGEST-04 | 安全合规 | SRC-M1-SPEC | 证据包可能含敏感内容 | 敏感数据入仓 | 证据包校验和一致、超限与敏感命中被拒绝 | 无服务（BASE-M1-INGEST-01） | 校验和不符返回 400；超过 200 MB 返回 413；命中敏感模式拒绝且不落对象存储 | 本地上传合成证据包 | 对象校验 | 对象加密算法选型 | 已确认 |
+| OBJ-INGEST-05 | REQ-INGEST-05 | 可用性 | SRC-M1-SPEC | 证据无法检索 | 排障效率低 | 可按时间、实例、链路、节点与批次状态查询 | 无服务（BASE-M1-INGEST-01） | 条件查询返回匹配记录，分页上限 500 条，超时 10 秒返回 BAD_QUERY | 本地合成数据查询 | 查询接口 | 图形化检索 | 已确认 |
+| OBJ-INGEST-06 | REQ-INGEST-06 | 容量 | SRC-M1-SPEC | 数据无清理会撑满存储 | 存储成本不可控 | 到期数据置 EXPIRED 并删除对象 | 无服务（BASE-M1-INGEST-01） | 留存期初值 7 天；到期后批次状态为 EXPIRED 且对象不可下载 | 本地缩短留存期验证 | 留存与清理 | 冷备归档 | 已确认 |
+| OBJ-INGEST-07 | REQ-INGEST-07 | 稳定性 | SRC-M1-SPEC | 上报可能压垮服务 | 接入侧成为故障点 | 处理时限与并发超限有明确拒绝 | 无服务（BASE-M1-INGEST-01） | 单批处理不超过 30 秒；并发超过 4 返回 429；批次超过 5 MB 返回 413 | 本地并发与超限注入 | 时限与限额 | 集群扩容策略 | 已确认 |
+| OBJ-INGEST-08 | REQ-INGEST-08 | 安全合规 | SRC-M1-SPEC | 接口无认证会被滥用 | 证据可被读取或伪造 | 未认证请求被拒绝，查询按最小授权 | 无服务（BASE-M1-INGEST-01） | 无凭据返回 401；无查询授权返回 403 | 本地无凭据与低权限调用 | 认证授权 | 企业统一身份对接 | 已确认 |
+| OBJ-INGEST-09 | REQ-INGEST-09 | 可观测性 | SRC-M1-SPEC | 接入质量无法对账 | 丢失与拒收不可解释 | 接收、拒收、部分失败与清理可计数 | 无服务（BASE-M1-INGEST-01） | 每批次状态与计数可查，拒收原因可读 | 本地合成各类失败 | 计数与对账 | 监控大盘 | 已确认 |
 
 #### <a id="spec-unit-requirement-rules"></a>明细：unit:requirement.rules
 <!-- unit:requirement.rules -->
@@ -220,21 +220,21 @@ baselineState: "N/A"
 <!-- unit:scenario.bdd -->
 | BDD ID | 需求ID | 规则引用 | 类型 | 角色ID | Given | When | Then | 客户确认 | 自动化候选 |
 |---|---|---|---|---|---|---|---|---|---|
-| BDD-INGEST-01 | REQ-INGEST-01 | RULE-INGEST-01 | 正常 | ROLE-OPS | 批次字段完整且事件合法 | 提交批次 | 返回 PERSISTED，事件数与请求一致 | 未确认 | 是 |
-| BDD-INGEST-02 | REQ-INGEST-01 | RULE-INGEST-01 | 异常 | ROLE-OPS | 批次缺少必填字段 | 提交批次 | 返回 400 BAD_BATCH，写入一条 REJECTED 记录且事件数为 0 | 未确认 | 是 |
-| BDD-INGEST-03 | REQ-INGEST-02 | RULE-INGEST-02 | 边界 | ROLE-OPS | 同 batchId 已成功处理 | 重发同一批次 | 返回首次结果，记录数不变 | 未确认 | 是 |
-| BDD-INGEST-04 | REQ-INGEST-02 | RULE-INGEST-03 | 边界 | ROLE-OPS | 同 eventId 已入库 | 再提交含该事件的批次 | 该事件被跳过并计入跳过计数 | 未确认 | 是 |
-| BDD-INGEST-05 | REQ-INGEST-01 | RULE-INGEST-05 | 异常 | ROLE-OPS | 批次中有一条事件字段非法 | 提交批次 | 批次为 PARTIAL，合法事件入库，响应列出失败事件 | 未确认 | 是 |
-| BDD-INGEST-06 | REQ-INGEST-07 | RULE-INGEST-08 | 边界 | ROLE-OPS | 批次体积超过 5 MB | 提交批次 | 返回 413 BATCH_TOO_LARGE，无记录写入 | 未确认 | 是 |
-| BDD-INGEST-07 | REQ-INGEST-07 | RULE-INGEST-08 | 异常 | ROLE-OPS | 已有 4 个批次在处理中 | 提交第 5 个批次 | 返回 429 OVERLOAD，采集侧退避重试 | 未确认 | 是 |
-| BDD-INGEST-08 | REQ-INGEST-07 | RULE-INGEST-09, RULE-INGEST-12 | 异常 | ROLE-OPS | 元数据库不可用 | 提交合法批次 | 返回 503 STORAGE_UNAVAILABLE，批次无残留记录 | 未确认 | 是 |
-| BDD-INGEST-09 | REQ-INGEST-03 | RULE-INGEST-04 | 异常 | ROLE-OPS | 节点已有 UNKNOWN_END 记录 | 提交 occurredAt 更晚的 END 事件 | 最新状态为 COMPLETED，原 UNKNOWN_END 历史行保留 | 未确认 | 是 |
-| BDD-INGEST-10 | REQ-INGEST-06 | RULE-INGEST-10 | 边界 | ROLE-OPS | 批次超过留存期 | 执行清理 | 批次状态为 EXPIRED，证据包不可下载 | 未确认 | 是 |
-| BDD-INGEST-11 | REQ-INGEST-05 | RULE-INGEST-11 | 正常 | ROLE-OPS | 存在多个实例的事件 | 按实例与时间窗查询 | 返回匹配记录、分页游标与总数 | 未确认 | 是 |
-| BDD-INGEST-12 | REQ-INGEST-08 | RULE-INGEST-13 | 异常 | ROLE-OPS | 请求不带凭据 | 调用上报或查询接口 | 返回 401 UNAUTHENTICATED，无数据写入或返回 | 未确认 | 是 |
-| BDD-INGEST-13 | REQ-INGEST-04 | RULE-INGEST-06 | 异常 | ROLE-OPS | 上传证据包的校验和与内容不符 | 上传对象 | 返回 400 CHECKSUM_MISMATCH，对象不进入存储 | 未确认 | 是 |
-| BDD-INGEST-14 | REQ-INGEST-04 | RULE-INGEST-07 | 正常 | ROLE-OPS | 对象已上传且调用方有查询授权 | 下载对象 | 返回对象流并生成下载审计记录 | 未确认 | 是 |
-| BDD-INGEST-15 | REQ-INGEST-09 | RULE-INGEST-14 | 正常 | ROLE-OPS | 已处理多个批次 | 查询接入计数 | 接收、失败、拒收与清理计数与批次记录一致 | 未确认 | 是 |
+| BDD-INGEST-01 | REQ-INGEST-01 | RULE-INGEST-01 | 正常 | ROLE-OPS | 批次字段完整且事件合法 | 提交批次 | 返回 PERSISTED，事件数与请求一致 | 已确认 | 是 |
+| BDD-INGEST-02 | REQ-INGEST-01 | RULE-INGEST-01 | 异常 | ROLE-OPS | 批次缺少必填字段 | 提交批次 | 返回 400 BAD_BATCH，写入一条 REJECTED 记录且事件数为 0 | 已确认 | 是 |
+| BDD-INGEST-03 | REQ-INGEST-02 | RULE-INGEST-02 | 边界 | ROLE-OPS | 同 batchId 已成功处理 | 重发同一批次 | 返回首次结果，记录数不变 | 已确认 | 是 |
+| BDD-INGEST-04 | REQ-INGEST-02 | RULE-INGEST-03 | 边界 | ROLE-OPS | 同 eventId 已入库 | 再提交含该事件的批次 | 该事件被跳过并计入跳过计数 | 已确认 | 是 |
+| BDD-INGEST-05 | REQ-INGEST-01 | RULE-INGEST-05 | 异常 | ROLE-OPS | 批次中有一条事件字段非法 | 提交批次 | 批次为 PARTIAL，合法事件入库，响应列出失败事件 | 已确认 | 是 |
+| BDD-INGEST-06 | REQ-INGEST-07 | RULE-INGEST-08 | 边界 | ROLE-OPS | 批次体积超过 5 MB | 提交批次 | 返回 413 BATCH_TOO_LARGE，无记录写入 | 已确认 | 是 |
+| BDD-INGEST-07 | REQ-INGEST-07 | RULE-INGEST-08 | 异常 | ROLE-OPS | 已有 4 个批次在处理中 | 提交第 5 个批次 | 返回 429 OVERLOAD，采集侧退避重试 | 已确认 | 是 |
+| BDD-INGEST-08 | REQ-INGEST-07 | RULE-INGEST-09, RULE-INGEST-12 | 异常 | ROLE-OPS | 元数据库不可用 | 提交合法批次 | 返回 503 STORAGE_UNAVAILABLE，批次无残留记录 | 已确认 | 是 |
+| BDD-INGEST-09 | REQ-INGEST-03 | RULE-INGEST-04 | 异常 | ROLE-OPS | 节点已有 UNKNOWN_END 记录 | 提交 occurredAt 更晚的 END 事件 | 最新状态为 COMPLETED，原 UNKNOWN_END 历史行保留 | 已确认 | 是 |
+| BDD-INGEST-10 | REQ-INGEST-06 | RULE-INGEST-10 | 边界 | ROLE-OPS | 批次超过留存期 | 执行清理 | 批次状态为 EXPIRED，证据包不可下载 | 已确认 | 是 |
+| BDD-INGEST-11 | REQ-INGEST-05 | RULE-INGEST-11 | 正常 | ROLE-OPS | 存在多个实例的事件 | 按实例与时间窗查询 | 返回匹配记录、分页游标与总数 | 已确认 | 是 |
+| BDD-INGEST-12 | REQ-INGEST-08 | RULE-INGEST-13 | 异常 | ROLE-OPS | 请求不带凭据 | 调用上报或查询接口 | 返回 401 UNAUTHENTICATED，无数据写入或返回 | 已确认 | 是 |
+| BDD-INGEST-13 | REQ-INGEST-04 | RULE-INGEST-06 | 异常 | ROLE-OPS | 上传证据包的校验和与内容不符 | 上传对象 | 返回 400 CHECKSUM_MISMATCH，对象不进入存储 | 已确认 | 是 |
+| BDD-INGEST-14 | REQ-INGEST-04 | RULE-INGEST-07 | 正常 | ROLE-OPS | 对象已上传且调用方有查询授权 | 下载对象 | 返回对象流并生成下载审计记录 | 已确认 | 是 |
+| BDD-INGEST-15 | REQ-INGEST-09 | RULE-INGEST-14 | 正常 | ROLE-OPS | 已处理多个批次 | 查询接入计数 | 接收、失败、拒收与清理计数与批次记录一致 | 已确认 | 是 |
 
 #### <a id="spec-unit-verification-conditions"></a>明细：unit:verification.conditions
 <!-- unit:verification.conditions -->
@@ -273,27 +273,27 @@ baselineState: "N/A"
 <!-- unit:requirement.summary -->
 | 差异ID | 需求ID | 目标引用 | 当前现状引用 | 目标版本标品能力 | 本地代码/元数据现状 | 差异结论 | 建议方式 | 依据ID | 依据匹配确认 | 差异确认 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| GAP-INGEST-01 | REQ-INGEST-01 | OBJ-INGEST-01 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无接入服务 | 需新增 | 新增定制 | SRC-M1-SPEC | 未确认 | 未确认 |
-| GAP-INGEST-02 | REQ-INGEST-02 | OBJ-INGEST-02 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无事件表与幂等逻辑 | 需新增 | 新增定制 | SRC-M1-SPEC | 未确认 | 未确认 |
-| GAP-INGEST-03 | REQ-INGEST-03 | OBJ-INGEST-03 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无节点状态存储 | 需新增 | 新增定制 | SRC-M1-SPEC | 未确认 | 未确认 |
-| GAP-INGEST-04 | REQ-INGEST-04 | OBJ-INGEST-04 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无对象存储写入 | 需新增 | 新增定制 | SRC-M1-SPEC | 未确认 | 未确认 |
-| GAP-INGEST-05 | REQ-INGEST-05 | OBJ-INGEST-05 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无查询接口 | 需新增 | 新增定制 | SRC-M1-SPEC | 未确认 | 未确认 |
-| GAP-INGEST-06 | REQ-INGEST-06 | OBJ-INGEST-06 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无清理任务 | 需新增 | 新增定制 | SRC-M1-SPEC | 未确认 | 未确认 |
-| GAP-INGEST-07 | REQ-INGEST-07 | OBJ-INGEST-07 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无限额控制 | 需新增 | 新增定制 | SRC-M1-SPEC | 未确认 | 未确认 |
-| GAP-INGEST-08 | REQ-INGEST-08 | OBJ-INGEST-08 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无认证与授权 | 需新增 | 新增定制 | SRC-M1-SPEC | 未确认 | 未确认 |
-| GAP-INGEST-09 | REQ-INGEST-09 | OBJ-INGEST-09 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无接入计数 | 需新增 | 新增定制 | SRC-M1-SPEC | 未确认 | 未确认 |
+| GAP-INGEST-01 | REQ-INGEST-01 | OBJ-INGEST-01 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无接入服务 | 需新增 | 新增定制 | SRC-M1-SPEC | 已确认 | 已确认 |
+| GAP-INGEST-02 | REQ-INGEST-02 | OBJ-INGEST-02 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无事件表与幂等逻辑 | 需新增 | 新增定制 | SRC-M1-SPEC | 已确认 | 已确认 |
+| GAP-INGEST-03 | REQ-INGEST-03 | OBJ-INGEST-03 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无节点状态存储 | 需新增 | 新增定制 | SRC-M1-SPEC | 已确认 | 已确认 |
+| GAP-INGEST-04 | REQ-INGEST-04 | OBJ-INGEST-04 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无对象存储写入 | 需新增 | 新增定制 | SRC-M1-SPEC | 已确认 | 已确认 |
+| GAP-INGEST-05 | REQ-INGEST-05 | OBJ-INGEST-05 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无查询接口 | 需新增 | 新增定制 | SRC-M1-SPEC | 已确认 | 已确认 |
+| GAP-INGEST-06 | REQ-INGEST-06 | OBJ-INGEST-06 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无清理任务 | 需新增 | 新增定制 | SRC-M1-SPEC | 已确认 | 已确认 |
+| GAP-INGEST-07 | REQ-INGEST-07 | OBJ-INGEST-07 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无限额控制 | 需新增 | 新增定制 | SRC-M1-SPEC | 已确认 | 已确认 |
+| GAP-INGEST-08 | REQ-INGEST-08 | OBJ-INGEST-08 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无认证与授权 | 需新增 | 新增定制 | SRC-M1-SPEC | 已确认 | 已确认 |
+| GAP-INGEST-09 | REQ-INGEST-09 | OBJ-INGEST-09 | BASE-M1-INGEST-01 | 未取得目标版本资料，未知 | M0 无接入计数 | 需新增 | 新增定制 | SRC-M1-SPEC | 已确认 | 已确认 |
 
 #### <a id="spec-unit-requirement-clarifications"></a>明细：unit:requirement.clarifications
 <!-- unit:requirement.clarifications -->
 | 问题ID | 影响ID | 严重度 | 问题 | 答案 | 决策人 | 日期 | 状态 |
 |---|---|---|---|---|---|---|---|
 | Q-INGEST-01 | REQ-INGEST-01 | 高 | 服务部署位置（目标环境内或独立集群）与运行形态 | 未提供；G1 前置确认项 | 项目方 | 未指定 | 待确认 |
-| Q-INGEST-02 | REQ-INGEST-06 | 高 | 元数据库与对象存储的选型、容量与留存期 | 未提供，暂用 PostgreSQL 与 S3 兼容存储、7 天初值 | 项目方 | 未指定 | 待确认 |
+| Q-INGEST-02 | REQ-INGEST-06 | 高 | 元数据库与对象存储的选型、容量与留存期 | 沿用现有 PostgreSQL 与 S3 兼容存储；留存期初值 7 天 | 项目方 | 2026-11-24 | 已确认 |
 | Q-INGEST-03 | REQ-INGEST-08 | 高 | 认证方式与凭据来源（与 Q-PROBE-04 同源） | 待确认 | 项目方 | 未指定 | 待确认 |
 | Q-INGEST-04 | REQ-INGEST-01 | 中 | 多租户与环境隔离要求 | 未提供；暂按实例标识分区，隔离策略待确认 | 项目方 | 未指定 | 待确认 |
 | Q-INGEST-05 | REQ-INGEST-04 | 中 | 证据包是否需要静态加密与密钥管理方式 | 未提供 | 项目方 | 未指定 | 待确认 |
 | Q-INGEST-06 | REQ-INGEST-05 | 中 | 查询调用方与权限模型 | 未提供；暂按查询权限一项控制 | 项目方 | 未指定 | 待确认 |
-| Q-INGEST-07 | REQ-INGEST-07 | 中 | 单实例并发 4 与批次 5 MB 是否匹配目标环境 | 未提供，暂用初值 | 项目方 | 未指定 | 待确认 |
+| Q-INGEST-07 | REQ-INGEST-07 | 中 | 单实例并发 4 与批次 5 MB 是否匹配目标环境 | 按初值确认：并发 4、批次 5 MB | 项目方 | 2026-11-24 | 已确认 |
 
 #### <a id="spec-unit-traceability-links"></a>明细：unit:traceability.links
 <!-- unit:traceability.links -->
@@ -307,6 +307,7 @@ baselineState: "N/A"
 | CHG ID | Run ID | 版本级别 | 前版本 | 当前版本 | 时间 | 目标分区 | 原因 | 回滚影响 | 用户确认 |
 |---|---|---|---|---|---|---|---|---|---|
 | CHG-M1-INGEST-REQ | RUN-M1-REQ-20261124 | MINOR | N/A | 0.1.0 | 2026-11-24 | 全部分区 | 形成 M1 接入侧需求候选，并按独立质检修正批次状态语义、节点更新与对象校验口径 | 文档候选，无实现可回滚 | 未确认 |
+| CHG-M1-INGEST-CONFIRM | RUN-M1-CONFIRM-20261124 | MINOR | 0.1.0 | 0.2.0 | 2026-11-24 | unit:requirement.objectives、unit:scenario.bdd、unit:requirement.summary、unit:requirement.clarifications | 按项目方 M1 业务确认清单 18 项答复回填确认字段，并确认存储沿用现有 PostgreSQL 与 S3 兼容存储 | 候选文档，可回到 0.1.0 候选 | 已确认 |
 
 ## A6. 按需分区片段
 
