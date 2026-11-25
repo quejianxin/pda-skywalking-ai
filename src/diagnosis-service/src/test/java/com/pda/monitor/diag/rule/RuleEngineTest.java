@@ -56,4 +56,34 @@ class RuleEngineTest {
         RuleReport report = new RuleEngine().evaluate("t", spans);
         assertThat(report.findings()).anyMatch(f -> "R-SQL-REPEAT".equals(f.ruleId()));
     }
+
+    @Test
+    @DisplayName("T04：验证通过的锁等待达阈值触发 R-LOCK-WAIT")
+    void lockWaitFindingRequiresSessionEvidence() {
+        SpanView root = span(0, -1, 0, 2000, "entry", "Http", "tomcat", "/api", Map.of());
+        SpanView locked = span(1, 0, 100, 800, "exit", "Database", "postgresql",
+                "SELECT ... FOR UPDATE", Map.of("db.lock.type", "row",
+                        "db.session.id", "session-42"));
+        SpanView unverified = span(2, 0, 900, 1700, "exit", "Database", "postgresql",
+                "SELECT ... FOR UPDATE", Map.of("db.lock.type", "row"));
+        RuleReport report = new RuleEngine().evaluate("t", List.of(root, locked, unverified));
+        assertThat(report.findings()).filteredOn(f -> "R-LOCK-WAIT".equals(f.ruleId()))
+                .hasSize(1);
+        assertThat(report.findings()).anyMatch(f -> "R-LOCK-WAIT".equals(f.ruleId())
+                && f.evidence().contains("s#1"));
+    }
+
+    @Test
+    @DisplayName("T05：出队证据齐全且排队达阈值触发 R-ASYNC-QUEUE")
+    void asyncQueueFindingRequiresDequeueEvidence() {
+        SpanView root = span(0, -1, 0, 2000, "entry", "Http", "tomcat", "/api", Map.of());
+        SpanView verified = span(1, 0, 1300, 1600, "local", null, "ThreadPoolExecutor",
+                "submitTask", Map.of("queue.enqueue.time", "1000",
+                        "queue.dequeue.time", "1300"));
+        SpanView unverified = span(2, 0, 1700, 1900, "local", null, "ThreadPoolExecutor",
+                "submitTask", Map.of("queue.enqueue.time", "1500"));
+        RuleReport report = new RuleEngine().evaluate("t", List.of(root, verified, unverified));
+        assertThat(report.findings()).filteredOn(f -> "R-ASYNC-QUEUE".equals(f.ruleId()))
+                .hasSize(1);
+    }
 }

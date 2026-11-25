@@ -25,13 +25,15 @@ public class ConfigRegistry {
     /** 诊断运行（带冻结配置）。 */
     public record DiagRun(String runId, String traceId, FrozenConfig frozen) {}
 
+    private static final int MAX_RUNS = 500;
+
     private final AtomicReference<String> currentRoute = new AtomicReference<>("default-rule-route");
     private final AtomicReference<String> currentModel = new AtomicReference<>("none");
     private final AtomicReference<String> currentCollectStrategy = new AtomicReference<>("v1");
     private final Map<String, DiagRun> runs = new ConcurrentHashMap<>();
 
-    /** 切换路由/模型（只影响新运行）。 */
-    public void switchRoute(String route, String model) {
+    /** 切换路由/模型（只影响新运行）；与创建运行互斥，避免冻结出混合快照。 */
+    public synchronized void switchRoute(String route, String model) {
         if (route != null && !route.isBlank()) {
             currentRoute.set(route);
         }
@@ -40,13 +42,19 @@ public class ConfigRegistry {
         }
     }
 
-    /** 创建诊断运行：冻结当前版本（T17）。 */
-    public DiagRun createRun(String traceId) {
+    /** 创建诊断运行：冻结当前版本（T17）；只保留最近 MAX_RUNS 条。 */
+    public synchronized DiagRun createRun(String traceId) {
         String runId = UUID.randomUUID().toString();
         FrozenConfig frozen = new FrozenConfig(currentRoute.get(), currentModel.get(),
                 currentCollectStrategy.get(), System.currentTimeMillis());
         DiagRun run = new DiagRun(runId, traceId, frozen);
         runs.put(runId, run);
+        while (runs.size() > MAX_RUNS) {
+            runs.values().stream()
+                    .min(Comparator.comparingLong((DiagRun item) -> item.frozen().frozenAt()))
+                    .map(DiagRun::runId)
+                    .ifPresent(runs::remove);
+        }
         return run;
     }
 
@@ -61,6 +69,10 @@ public class ConfigRegistry {
 
     public String currentModel() {
         return currentModel.get();
+    }
+
+    public String currentCollectStrategy() {
+        return currentCollectStrategy.get();
     }
 
     public List<DiagRun> listRuns() {

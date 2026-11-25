@@ -147,6 +147,11 @@ public final class TraceGraphBuilder {
         String layer = lower(span.layer());
         String component = lower(span.component());
         String type = lower(span.type());
+        // T04：锁等待必须先有数据库会话证据，未验证的锁信号不建立锁等待边。
+        if (LockWaitDetector.detect(span)
+                .filter(LockWaitDetector.LockWait::verified).isPresent()) {
+            return NodeKind.LOCK_WAIT;
+        }
         // 连接池等待先于 DATABASE 判定（T03）：hikaricp 等池组件标记为 POOL_WAIT。
         if (component != null && (component.contains("hikari") || component.contains("dbcp")
                 || component.contains("druid"))) {
@@ -195,6 +200,25 @@ public final class TraceGraphBuilder {
 
     private static long childDuration(GraphNode node) {
         return node.endMs() - node.startMs();
+    }
+
+    /** 统计指定类型的 Span 数（摘要与诊断报告共用）。 */
+    public static long countKind(List<SpanView> spans, NodeKind kind) {
+        return spans.stream().filter(span -> kindOf(span) == kind).count();
+    }
+
+    /** 统计推断挂载节点数（confidence=inferred）。 */
+    public static long countInferred(List<GraphNode> roots) {
+        long count = 0;
+        List<GraphNode> queue = new ArrayList<>(roots);
+        while (!queue.isEmpty()) {
+            GraphNode node = queue.remove(queue.size() - 1);
+            if ("inferred".equals(node.confidence())) {
+                count++;
+            }
+            queue.addAll(node.children());
+        }
+        return count;
     }
 
     private static String lower(String value) {

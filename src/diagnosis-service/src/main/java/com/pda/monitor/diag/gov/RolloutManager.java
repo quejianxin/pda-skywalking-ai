@@ -33,6 +33,7 @@ public class RolloutManager {
     public static final String STATUS_ROLLED_BACK = "ROLLED_BACK";
 
     private static final int FAILURE_THRESHOLD = 2;
+    private static final int MAX_ROLLOUTS = 500;
 
     private final Map<String, Rollout> rollouts = new ConcurrentHashMap<>();
     private final Map<String, String> activeVersionByAgent = new ConcurrentHashMap<>();
@@ -46,7 +47,18 @@ public class RolloutManager {
                 .toList();
         Rollout rollout = new Rollout(rolloutId, configVersion, STATUS_ROLLOUT, agents, null);
         rollouts.put(rolloutId, rollout);
+        pruneRollouts();
         return rollout;
+    }
+
+    /** 只保留最近 MAX_ROLLOUTS 条发布单，避免内存无界增长。 */
+    private void pruneRollouts() {
+        while (rollouts.size() > MAX_ROLLOUTS) {
+            rollouts.values().stream()
+                    .min(Comparator.comparing(Rollout::rolloutId))
+                    .map(Rollout::rolloutId)
+                    .ifPresent(rollouts::remove);
+        }
     }
 
     /** Agent 确认已应用目标版本。 */

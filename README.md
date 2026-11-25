@@ -1,6 +1,6 @@
-# 金蝶云苍穹 7.0 性能诊断平台 · M0 本地监控
+# 金蝶云苍穹 7.0 性能诊断平台 · 本地监控与诊断
 
-本工程用 Docker 运行 SkyWalking 原生监控底座，验证 JDK 17 模拟业务的跨服务链路、JDBC 耗时及慢请求线程采样，并包含 M1 证据接入服务（`src/ingest-service`，端口 18083）。不包含苍穹应用，不接入服务器或真实数据库。
+本工程用 Docker 运行 SkyWalking 原生监控底座，验证 JDK 17 模拟业务的跨服务链路、JDBC 耗时及慢请求线程采样。工程包含 M1 采集 Agent（`src/probe-extension`，SkyWalking 插件，随模拟业务镜像加载）、M1 证据接入服务（`src/ingest-service`，端口 18083）与 M2-M4 诊断服务（`src/diagnosis-service`，端口 18084，含 13 页管理台）。不包含苍穹应用，不接入服务器或真实数据库。
 
 完整的克隆、启动、验证、升级、备份与排障流程见[本地部署与运维手册](docs/m0-runbook.md)。
 
@@ -12,6 +12,9 @@
 | SkyWalking OAP | 11.1.0，接收并查询链路、指标和原生 Profiling |
 | BanyanDB | 0.11.2，保存观测数据 |
 | Horizon | 1.1.0，查看服务指标、拓扑与链路 |
+| 采集 Agent（PDA-PROBE） | SkyWalking 插件，采集业务语义、SQL 模板与耗时证据，上报证据接入服务 |
+| 证据接入服务 | Spring Boot，校验、幂等接收与查询证据批次（端口 18083） |
+| 诊断服务 | Spring Boot，只读 OAP 的关系图、确定性规则诊断、异步分析与治理内核（端口 18084） |
 | 模拟业务 | 两个 JDK 17/Tomcat 服务和一个临时 PostgreSQL 数据库 |
 
 [Compose 编排](compose.yaml)和[模拟镜像](tests/m0-fixture/Dockerfile)均固定基础镜像版本及摘要。外部请求先进入 `pda-m0-webservice` 的 `/orders/audit`，再用 HTTP 调用 `pda-m0-mservice`，最后执行参数化的 `SELECT 1 FROM pg_sleep(?)`。`delayMs` 只用于制造合成耗时（0–12,000 毫秒），不代表数据库锁等待。服务间 HTTP 模拟 RPC 跳转，不等同于苍穹实际 RPC。
@@ -29,6 +32,7 @@ node deploy/local.mjs
 - [Horizon](http://127.0.0.1:18081)：默认管理员 `admin`，口令 `admin`，仅绑定本机回环地址。可用 `PDA_M0_ADMIN_USER`、`PDA_M0_ADMIN_PASSWORD` 覆盖；默认口令只用于本地调试，不得用于共享或对外环境。
 - [模拟审核](http://127.0.0.1:18080/orders/audit?delayMs=1237)：成功时在响应头返回 `X-Trace-Id`。
 - [OAP 健康接口](http://127.0.0.1:12800/healthcheck)：HTTP 200 表示查询服务健康，不代表业务链路已完整上报。
+- [诊断管理台](http://127.0.0.1:18084/)：总览、故障分析、关系图、Agent 灰度、采集策略、数据接入、模型路由、工具、评测、告警、审计、系统管理与证据校验。
 
 在 Horizon 打开 **Trace inspect → Trace ID**，填写刚获得的 ID 后点 **Run query**。展开结果可查看两个模拟服务、HTTP 调用和 JDBC Span。
 
@@ -48,6 +52,17 @@ node deploy/console.mjs
 ```
 
 打开 [配置台](http://127.0.0.1:18082)，用 Horizon 管理员账号登录。
+
+## 诊断服务
+
+诊断服务只读 OAP 与证据接入，不保存业务数据：
+
+- 代码瀑布、SQL 模板聚合、入口/数据库/推断计数；OAP 无数据时明确返回 `traceMissing`。
+- 确定性规则诊断（慢 SQL、慢 RPC、CPU self time、连接池等待、重复 SQL）、锁等待（T04）、异步时段（T05）与线程关联（T15）。
+- 异步诊断任务（`QUEUED/RUNNING/SUCCEEDED/FAILED`）、critical 告警、人工反馈；模型不可用时仍产出规则报告。
+- 治理：RBAC、审计、按租户配额与熔断、密钥引用、配置审批、灰度发布与冻结运行。
+
+在 [诊断管理台](http://127.0.0.1:18084/) 操作全部功能。默认启动未配置 `PDA_DIAG_TOKENS` 与模型端点：鉴权为 `disabled`（本机开发模式），模型调查跳过；接入真实模型前须配置令牌、端点与配额。完整接口、页面与配置变量见[运维手册](docs/m0-runbook.md)第 13–17 节。
 
 ## 可重复验收
 
@@ -97,4 +112,4 @@ docker compose stop
 
 宿主机端口仅绑定回环地址；PostgreSQL 只接入内部测试网络并使用临时数据。OAP 直连查询端口无登录校验，Horizon 禁用 MCP，模拟库仅为隔离测试使用 `trust` 认证。不要将这套配置暴露到共享或生产网络，也不要输入真实业务数据。JDBC 绑定参数不采集；原生 Profiling 可能附带请求参数，因此只允许使用合成请求。
 
-真实苍穹 7.0 上的 Agent 启动、类加载、RPC/JDBC 兼容性、业务延迟及回退均未验证。当前不含 JFR 事前留痕、苍穹语义插件、确定性 RCA 或 AI 诊断。
+真实苍穹 7.0 上的 Agent 启动、类加载、RPC/JDBC 兼容性、业务延迟及回退均未验证；真实模型供应商的连通性、回答质量与计费也未验证。确定性 RCA、锁等待/异步时段识别、治理与 13 页管理台已在本地合成链路上跑通，但不替代真实苍穹环境的 `NOT_RUN` 验收。

@@ -15,6 +15,8 @@ public enum NodeKind {
     DATABASE,
     /** 连接池等待（component=hikaricp 等，SkyWalking 连接池插件标记）。 */
     POOL_WAIT,
+    /** 数据库锁等待（T04：同时具备锁信号与数据库会话证据）。 */
+    LOCK_WAIT,
     /** 未识别类型。 */
     UNKNOWN
 }

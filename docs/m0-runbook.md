@@ -107,7 +107,8 @@ node deploy/local.mjs
 | 模拟业务 | `http://127.0.0.1:18080/orders/audit?delayMs=1237` | 响应头 `X-Trace-Id` 为链路 ID |
 | OAP 健康检查 | `http://127.0.0.1:12800/healthcheck` | HTTP 200 表示查询服务健康 |
 | 证据接入健康检查 | `http://127.0.0.1:18083/health` | HTTP 200 表示服务就绪 |
-| 诊断服务 | `http://127.0.0.1:18084/diagnosis/traces/{traceId}/waterfall` | 代码瀑布/SQL 聚合/摘要三接口（M2） |
+| 诊断服务 | `http://127.0.0.1:18084/diagnosis/health` | 诊断服务健康检查 |
+| 诊断管理台 | `http://127.0.0.1:18084/` | 13 页只读/操作台：总览、故障、关系图、治理与证据校验 |
 
 ## 4. M0 监控功能使用
 
@@ -306,16 +307,21 @@ docker compose -p pda-m0 logs --tail=200 ingest
 - 生产 TLS、反向代理与网络安全策略。
 - 证据接入的真实采集侧（采集 Agent 尚未接入）；本阶段验证的是接入服务本身的接收、存储与查询。
 
+本地已用合成链路验证（2026-11-25）：诊断服务 56 个单元测试通过；管理台 13 页无控制台错误；关系图、异步诊断任务、评测、审计、配额（含超额 429）与 RBAC（401/403、跨租户隔离）均在临时容器上跑通。这些结果不替代上述真实环境的 NOT_RUN 验收。
+
 ## 13. 诊断服务（M2 关系图）
 
-只读 OAP 的 Trace 关系图查询服务（`src/diagnosis-service`），无本地存储、无鉴权（仅绑定本机）：
+只读 OAP 的 Trace 关系图查询服务（`src/diagnosis-service`），无本地存储；默认未配置 `PDA_DIAG_TOKENS` 时为鉴权关闭的本机开发模式，配置后按 Bearer 令牌执行 RBAC：
 
 | 接口 | 说明 |
 | --- | --- |
 | `GET /diagnosis/health` | 存活探针 |
-| `GET /diagnosis/traces/{traceId}/waterfall` | 代码瀑布树：节点类型（ENTRY/LOCAL/REMOTE/DATABASE/POOL_WAIT）、self time、关键路径标记、父子置信度 |
+| `GET /diagnosis/traces/{traceId}/waterfall` | 代码瀑布树：节点类型（ENTRY/LOCAL/REMOTE/DATABASE/POOL_WAIT/LOCK_WAIT）、self time、关键路径标记、父子置信度 |
 | `GET /diagnosis/traces/{traceId}/sql?samples=5` | 按 `db.statement` 聚合 SQL 模板，含次数/总耗时/抽样 |
-| `GET /diagnosis/traces/{traceId}/summary` | 入口数、数据库 Span 数、推断挂载数 |
+| `GET /diagnosis/traces/{traceId}/summary` | 入口数、数据库 Span 数、推断挂载数、锁等待数、异步时段数 |
+| `GET /diagnosis/traces/{traceId}/locks` | 锁等待识别（T04）：同时具备锁信号与数据库会话证据才 `verified=true` |
+| `GET /diagnosis/traces/{traceId}/async` | 异步时段拆分（T05）：submit→enqueue、enqueue→dequeue、dequeue→end；仅出队证据才 `verified=true` |
+| `GET /diagnosis/traces/{traceId}/threads` | 线程关联（T15）：按“服务实例 + 线程标识”分组；Pod 重启复用线程 ID 不合并 |
 
 语义要点：OAP 不可用或无该 Trace 时返回 `traceMissing=true`，不虚构数据（T08）；同段内无显式父的 Span 按时间包含关系推断挂载（`confidence=inferred`），不虚构跨段父子（T06）；连接池等待（HikariCP 等组件）与 SQL 服务端执行分类区分（T03）；self time 按子节点区间并集扣减，关键路径沿每层时长最大子节点传递（T14）。
 
@@ -328,17 +334,53 @@ docker compose -p pda-m0 logs --tail=200 ingest
 | `GET /diagnosis/traces/{traceId}/rule-report` | 确定性规则诊断：慢 SQL（critical）、慢 RPC、CPU self time、连接池等待占比、重复 SQL；不依赖模型可用性 | T09 |
 | `GET /diagnosis/evidence/{eventId}/check` | 证据校验：拒绝非法形态（>64 位/非十六进制）与不存在的事件 ID；命中返回 eventType/payloadRef/checksum | T10 |
 | `GET /diagnosis/tools` / `POST /diagnosis/tools/invoke` | 只读工具网关：白名单工具（evidence.check/list、trace.waterfall/sql），显式必填参数，证据文本不参与工具路由 | T11 |
+| `POST /diagnosis/analysis/runs` / `GET /diagnosis/analysis/runs` | 提交/列出异步诊断任务；状态 `QUEUED→RUNNING→SUCCEEDED/FAILED`，模型不可用时仍产出规则报告 | T09 |
+| `GET /diagnosis/analysis/runs/{jobId}` | 任务详情：规则结论、异步时段、锁等待、受限模型调查说明 | T09 |
+| `POST /diagnosis/analysis/runs/{jobId}/feedback` / `GET /diagnosis/analysis/feedback` | 人工反馈（`useful`/`not_useful` + 可选备注） | — |
+| `GET /diagnosis/alerts` / `POST /diagnosis/alerts/{alertId}/ack` | critical 结论自动登记告警，可确认 | — |
+| `GET /diagnosis/ingest/stats` / `GET /diagnosis/ingest/events?limit=50` | 证据接入计数与最近事件只读代理；令牌只在服务端使用，不返回浏览器 | — |
 
-规则诊断的模型说明：本地验证以规则引擎为准（`modelAvailable=false`，`modelNote=规则诊断（模型未参与）`）；受限模型调查（T17 冻结路由）属于 M4 生产治理范围，真实模型供应商链路未在本地验证（NOT_RUN）。
+规则诊断的模型说明：本地验证以规则引擎为准（`modelAvailable=false`，`modelNote=规则诊断（模型未参与）`）；受限模型调查已实现（只送规则 ID/级别/标题与脱敏 SQL 模板，不送 finding 细节，运行创建时冻结 T17 路由），真实模型供应商链路未在本地验证（NOT_RUN）。异步任务、人工反馈与告警均按租户隔离，`admin` 可跨租户查看；跨租户访问按资源不存在处理。
 
 ## 15. 诊断服务 M4 治理能力
 
 | 接口 | 说明 | 验收项 |
 | --- | --- | --- |
-| `POST /diagnosis/gov/runs` / `GET .../runs/{runId}` | 诊断运行：创建即冻结当前路由/模型/采集策略版本；运行中切换路由不改冻结快照，新运行采用新路由 | T17 |
-| `POST /diagnosis/gov/route` | 切换路由/模型 | T17 |
-| `POST /diagnosis/gov/rollouts` / `confirm/{agentId}` / `failure/{agentId}` | 灰度发布：逐 Agent 确认；健康检查连续失败 2 次自动回滚（`ROLLED_BACK` + 回滚原因 + 逐 Agent 状态） | T12 |
+| `POST /diagnosis/gov/runs` / `GET .../runs` / `GET .../runs/{runId}` | 诊断运行：创建即冻结当前路由/模型/采集策略版本；运行中切换路由不改冻结快照，新运行采用新路由 | T17 |
+| `POST /diagnosis/gov/route` | 直接切换路由/模型（仅 `admin`；常规变更建议走配置审批） | T17 |
+| `POST /diagnosis/gov/rollouts` / `GET .../rollouts` / `GET .../rollouts/{rolloutId}` / `confirm/{agentId}` / `failure/{agentId}` | 灰度发布：逐 Agent 确认；健康检查连续失败 2 次自动回滚（`ROLLED_BACK` + 回滚原因 + 逐 Agent 状态） | T12 |
 | `GET /diagnosis/gov/build-info` | 构建 SHA 映射：CI 注入 `PDA_BUILD_SHA`/`PDA_BUILD_COMMIT` 后可对齐；未注入时明确标"未注入"不虚构 | T18 |
 | `GET /diagnosis/gov/sql-sanitize/{traceId}` | SQL 脱敏样本验证：对 Trace 中 `db.statement` 的字面量（字符串/数字）替换为 `?` 占位符；绑定参数在采集 Agent 侧本就不上报 | T16 |
+| `GET /diagnosis/gov/config` | 生效配置：路由、模型、采集策略、租户、环境、鉴权模式 |
+| `GET/POST /diagnosis/gov/keys` | 密钥引用：只登记引用名、供应方与环境变量名，返回“是否已注入”，不读取/回显明文 |
+| `GET/POST /diagnosis/gov/config-requests` / `POST .../{requestId}/approve\|reject` | 配置审批：`PENDING→APPROVED/REJECTED`；批准后仅影响后续新运行 |
+| `GET /diagnosis/gov/audit?limit=100` | 审计环形缓冲：主体、角色、租户、环境、路径、状态码、耗时（仅 admin） |
+| `GET /diagnosis/gov/quota` / `GET /diagnosis/gov/quota/all` | 本租户/全部租户每日运行与模型调用配额、熔断状态（全部租户仅 admin） |
+| `POST /diagnosis/eval/run` | 内置 5 个黄金样本回归规则引擎（慢 SQL、连接池等待、重复 SQL、异步排队、锁等待） | — |
 
 T16 的采集侧（M1）已实现：probe-extension 的 SQL 事件只上报 `sqlTemplate`（占位符语句），不采集绑定参数；本接口提供语句文本字面量的二次脱敏验证。真实生产数据的敏感参数验证标 `NOT_RUN`。
+
+## 16. 诊断管理台
+
+浏览器打开 `http://127.0.0.1:18084/`。页面由诊断服务自带静态资源提供，不依赖外网或 CDN。
+
+- 左侧 13 页：总览、故障、关系图、Agent、采集策略、数据接入、Provider/模型/路由、Prompt/工作流/工具、知识库/评测、告警、审计、系统管理、证据校验。
+- 顶栏“访问令牌”：启用鉴权时填写 Bearer 令牌，只存 `sessionStorage`，关闭标签页即清除；未启用鉴权可留空。
+- 页面只调用同源 `/diagnosis/**`，不直接访问 OAP 或证据接入；证据接入令牌只驻留服务端。
+- 常驻操作：故障页提交异步任务并查看规则结论/反馈；关系图页查询代码瀑布、SQL、锁等待、异步时段与线程；Agent 页创建灰度并逐 Agent 确认；路由页提交配置申请、批准/驳回与登记密钥引用；工具页调用只读工具；知识库页运行评测；告警页确认告警；审计与系统管理页查看审计、配额、配置与冻结运行。
+
+## 17. 诊断服务配置变量
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `PDA_DIAG_OAP_URL` | `http://oap:12800` | OAP GraphQL 地址（compose 网络内） |
+| `PDA_DIAG_INGEST_URL` | `http://ingest:8080` | 证据接入服务地址 |
+| `PDA_DIAG_INGEST_OPS_TOKEN` | 无（compose 注入） | 证据接入查询令牌，由 `.m0/ingest.env` 注入，不打印、不返回页面 |
+| `PDA_DIAG_TOKENS` | 空 | 空表示本机开发模式（全部请求视为本机 admin），只应在端口仅绑定回环地址时使用；格式 `token:role:tenant:env`，逗号分隔，角色 `viewer`/`operator`/`admin`；非空但无法解析时启动失败，不静默降级 |
+| `PDA_DIAG_MODEL_URL` | 空 | 配置后启用受限模型调查；只发送规则结论与脱敏 SQL 模板，不发送原始证据包 |
+| `PDA_DIAG_MODEL_TOKEN` | 空 | 模型令牌，只从环境变量读取，不落盘、不回显 |
+| `PDA_DIAG_QUOTA_RUNS_PER_DAY` | `100` | 每租户每日诊断运行配额 |
+| `PDA_DIAG_QUOTA_MODEL_CALLS_PER_DAY` | `50` | 每租户每日模型调用配额 |
+| `PDA_BUILD_SHA` / `PDA_BUILD_COMMIT` | 空 | CI 构建信息；未注入时接口明确标“未注入”，不虚构 |
+
+模型连续失败 3 次进入 60 秒熔断，冷却后半开允许试探一次；配额与熔断按自然日、按租户独立计数。诊断运行配额用尽或分析队列已满时 `POST /diagnosis/analysis/runs` 返回 429；内存任务保留最近 500 个，超出淘汰最旧任务及其反馈。默认 compose 不设置 `PDA_DIAG_TOKENS` 与模型端点，保持本机开发模式；接入真实模型时同时配置令牌、模型地址与配额，且不要把模型令牌写进 compose 文件或仓库。

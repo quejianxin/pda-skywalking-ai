@@ -64,8 +64,8 @@ public class OapClient {
                 }
                 """;
         String body = """
-                {"query":%s,"variables":{"id":"%s","duration":{"start":"%s","end":"%s","step":"MINUTE"}}}
-                """.formatted(json(query), traceId, start, end);
+                {"query":%s,"variables":{"id":%s,"duration":{"start":"%s","end":"%s","step":"MINUTE"}}}
+                """.formatted(json(query), json(traceId), start, end);
         try {
             HttpResponse<String> response = client.send(
                     HttpRequest.newBuilder(URI.create(endpoint + "/graphql"))

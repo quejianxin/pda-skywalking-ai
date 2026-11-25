@@ -2,10 +2,13 @@ package com.pda.monitor.diag.web;
 
 import com.pda.monitor.diag.evidence.IngestClient;
 import com.pda.monitor.diag.evidence.ToolGateway;
+import com.pda.monitor.diag.graph.AsyncSegmentAnalyzer;
 import com.pda.monitor.diag.graph.GraphNode;
+import com.pda.monitor.diag.graph.LockWaitDetector;
 import com.pda.monitor.diag.graph.NodeKind;
 import com.pda.monitor.diag.graph.SqlAggregate;
 import com.pda.monitor.diag.graph.SqlAggregator;
+import com.pda.monitor.diag.graph.ThreadAssociator;
 import com.pda.monitor.diag.graph.TraceGraphBuilder;
 import com.pda.monitor.diag.gov.BuildShaMapper;
 import com.pda.monitor.diag.gov.ConfigRegistry;
@@ -14,15 +17,17 @@ import com.pda.monitor.diag.gov.SqlSanitizer;
 import com.pda.monitor.diag.model.SpanView;
 import com.pda.monitor.diag.rule.RuleEngine;
 import com.pda.monitor.diag.source.OapClient;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * 关系图只读接口（M2）：
@@ -34,6 +39,8 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 public class DiagnosisController {
+
+    private static final int MAX_ROLLOUT_AGENTS = 50;
 
     private final OapClient oapClient;
     private final RuleEngine ruleEngine;
@@ -112,31 +119,72 @@ public class DiagnosisController {
         return configRegistry.getRun(runId);
     }
 
+    /** 运行列表（T17）：按冻结时间倒序。 */
+    @GetMapping("/diagnosis/gov/runs")
+    public List<ConfigRegistry.DiagRun> listRuns() {
+        return configRegistry.listRuns();
+    }
+
     /** 灰度发布（T12）：创建/确认/失败上报/查询。 */
     @PostMapping("/diagnosis/gov/rollouts")
     public RolloutManager.Rollout createRollout(@RequestBody Map<String, Object> request) {
-        @SuppressWarnings("unchecked")
-        List<String> agentIds = (List<String>) request.get("agentIds");
+        List<String> agentIds = parseAgentIds(request.get("agentIds"));
         String version = (String) request.get("configVersion");
-        return rolloutManager.create(agentIds == null ? List.of() : agentIds,
-                version == null ? "unversioned" : version);
+        return rolloutManager.create(agentIds, version == null ? "unversioned" : version);
     }
 
     @PostMapping("/diagnosis/gov/rollouts/{rolloutId}/confirm/{agentId}")
     public RolloutManager.Rollout confirmRollout(@PathVariable String rolloutId,
                                                  @PathVariable String agentId) {
-        return rolloutManager.confirm(rolloutId, agentId);
+        try {
+            return rolloutManager.confirm(rolloutId, agentId);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        }
     }
 
     @PostMapping("/diagnosis/gov/rollouts/{rolloutId}/failure/{agentId}")
     public RolloutManager.Rollout reportRolloutFailure(@PathVariable String rolloutId,
                                                        @PathVariable String agentId) {
-        return rolloutManager.reportFailure(rolloutId, agentId);
+        try {
+            return rolloutManager.reportFailure(rolloutId, agentId);
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, exception.getMessage());
+        }
+    }
+
+    /** 解析 agentIds：只接受字符串数组，元素非空且数量受限。 */
+    private static List<String> parseAgentIds(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> values)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "agentIds 须为字符串数组");
+        }
+        if (values.size() > MAX_ROLLOUT_AGENTS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "agentIds 超过 " + MAX_ROLLOUT_AGENTS + " 个");
+        }
+        List<String> agentIds = new java.util.ArrayList<>(values.size());
+        for (Object value : values) {
+            if (!(value instanceof String agentId) || agentId.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "agentIds 元素须为非空字符串");
+            }
+            agentIds.add(agentId);
+        }
+        return List.copyOf(agentIds);
     }
 
     @GetMapping("/diagnosis/gov/rollouts/{rolloutId}")
     public RolloutManager.Rollout getRollout(@PathVariable String rolloutId) {
         return rolloutManager.get(rolloutId);
+    }
+
+    /** 灰度发布列表（T12）：展示每个 Agent 的确认状态。 */
+    @GetMapping("/diagnosis/gov/rollouts")
+    public List<RolloutManager.Rollout> listRollouts() {
+        return rolloutManager.list();
     }
 
     /** 构建 SHA 映射（T18）。 */
@@ -177,14 +225,56 @@ public class DiagnosisController {
         TraceGraphBuilder.TraceGraph graph = TraceGraphBuilder.build(spans);
         if (graph.traceMissing()) {
             return new SummaryResponse(traceId, true, "OAP 无该 Trace 或查询失败，关系图标明 Trace 缺失",
-                    0, 0, 0);
+                    0, 0, 0, 0, 0);
         }
-        List<SpanView> database = spans.stream()
-                .filter(span -> TraceGraphBuilder.kindOf(span) == NodeKind.DATABASE).toList();
-        long entryCount = spans.stream()
-                .filter(span -> TraceGraphBuilder.kindOf(span) == NodeKind.ENTRY).count();
-        long inferred = countInferred(graph.roots());
-        return new SummaryResponse(traceId, false, null, entryCount, database.size(), inferred);
+        long entryCount = TraceGraphBuilder.countKind(spans, NodeKind.ENTRY);
+        long databaseCount = TraceGraphBuilder.countKind(spans, NodeKind.DATABASE);
+        long lockWaitCount = spans.stream()
+                .map(LockWaitDetector::detect)
+                .flatMap(Optional::stream)
+                .filter(LockWaitDetector.LockWait::verified).count();
+        long asyncCount = spans.stream()
+                .map(AsyncSegmentAnalyzer::analyze)
+                .flatMap(Optional::stream).count();
+        return new SummaryResponse(traceId, false, null, entryCount, databaseCount,
+                TraceGraphBuilder.countInferred(graph.roots()), lockWaitCount, asyncCount);
+    }
+
+    /** 锁等待明细（T04）：只有同时具备锁信号与数据库会话证据才标记 verified。 */
+    @GetMapping("/diagnosis/traces/{traceId}/locks")
+    public LocksResponse locks(@PathVariable String traceId) {
+        List<SpanView> spans = fetchSpans(traceId);
+        TraceGraphBuilder.TraceGraph graph = TraceGraphBuilder.build(spans);
+        if (graph.traceMissing()) {
+            return new LocksResponse(traceId, true, List.of());
+        }
+        List<LockWaitDetector.LockWait> waits = spans.stream()
+                .map(LockWaitDetector::detect).flatMap(Optional::stream).toList();
+        return new LocksResponse(traceId, false, waits);
+    }
+
+    /** 异步时段明细（T05）：入队、排队、执行三段；仅出队时间证据才 verified。 */
+    @GetMapping("/diagnosis/traces/{traceId}/async")
+    public AsyncResponse async(@PathVariable String traceId) {
+        List<SpanView> spans = fetchSpans(traceId);
+        TraceGraphBuilder.TraceGraph graph = TraceGraphBuilder.build(spans);
+        if (graph.traceMissing()) {
+            return new AsyncResponse(traceId, true, List.of());
+        }
+        List<AsyncSegmentAnalyzer.AsyncPhases> phases = spans.stream()
+                .map(AsyncSegmentAnalyzer::analyze).flatMap(Optional::stream).toList();
+        return new AsyncResponse(traceId, false, phases);
+    }
+
+    /** 线程关联（T15）：线程键含服务实例，Pod 重启后复用线程 ID 不会并入旧 JVM。 */
+    @GetMapping("/diagnosis/traces/{traceId}/threads")
+    public ThreadsResponse threads(@PathVariable String traceId) {
+        List<SpanView> spans = fetchSpans(traceId);
+        TraceGraphBuilder.TraceGraph graph = TraceGraphBuilder.build(spans);
+        if (graph.traceMissing()) {
+            return new ThreadsResponse(traceId, true, List.of());
+        }
+        return new ThreadsResponse(traceId, false, ThreadAssociator.associate(spans));
     }
 
     private List<SpanView> fetchSpans(String traceId) {
@@ -196,38 +286,39 @@ public class DiagnosisController {
         }
     }
 
-    private static long countInferred(List<GraphNode> roots) {
-        long count = 0;
-        List<GraphNode> queue = new ArrayList<>(roots);
-        while (!queue.isEmpty()) {
-            GraphNode node = queue.remove(queue.size() - 1);
-            if ("inferred".equals(node.confidence())) {
-                count++;
-            }
-            queue.addAll(node.children());
-        }
-        return count;
-    }
-
     private static NodeView toView(GraphNode node) {
         return new NodeView(
                 node.span().serviceCode(), node.span().endpointName(), node.kind().name(),
                 node.span().component(), node.span().peer(),
                 node.startMs(), node.endMs(), node.selfTimeMs(), node.criticalPath(),
                 node.confidence(),
-                node.children().stream().map(DiagnosisController::toView).toList());
+                node.children().stream().map(DiagnosisController::toView).toList(),
+                LockWaitDetector.detect(node.span()).orElse(null),
+                AsyncSegmentAnalyzer.analyze(node.span()).orElse(null));
     }
 
     /** 瀑布节点响应形态。 */
     public record NodeView(String serviceCode, String endpointName, String kind,
                            String component, String peer,
                            long startMs, long endMs, long selfTimeMs, boolean criticalPath,
-                           String confidence, List<NodeView> children) {}
+                           String confidence, List<NodeView> children,
+                           LockWaitDetector.LockWait lockWait,
+                           AsyncSegmentAnalyzer.AsyncPhases asyncPhases) {}
 
     public record WaterfallResponse(String traceId, boolean traceMissing, List<NodeView> roots) {}
 
     public record SqlResponse(String traceId, boolean traceMissing, List<SqlAggregate> aggregates) {}
 
     public record SummaryResponse(String traceId, boolean traceMissing, String note,
-                                  long entryCount, long databaseCount, long inferredCount) {}
+                                  long entryCount, long databaseCount, long inferredCount,
+                                  long lockWaitCount, long asyncCount) {}
+
+    public record LocksResponse(String traceId, boolean traceMissing,
+                                List<LockWaitDetector.LockWait> waits) {}
+
+    public record AsyncResponse(String traceId, boolean traceMissing,
+                                List<AsyncSegmentAnalyzer.AsyncPhases> phases) {}
+
+    public record ThreadsResponse(String traceId, boolean traceMissing,
+                                  List<ThreadAssociator.ThreadGroup> threads) {}
 }
