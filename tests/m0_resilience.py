@@ -16,7 +16,9 @@ FIXTURES = ("mservice", "webservice")
 REPETITIONS = 100
 WARMUP_REQUESTS = 30
 OUTAGE_REQUESTS = 8
-COMPOSE = ("compose", "--project-name", PROJECT, "--file", str(ROOT / "compose.yaml"))
+COMPOSE = ("compose", "--project-name", PROJECT, "--file", str(ROOT / "compose.yaml"),
+           "--env-file", str(ROOT / ".m0" / "ingest.env"))
+LOCK_DIR = Path(f"/tmp/{PROJECT}.deploy.lock")
 
 
 def local_docker():
@@ -46,7 +48,7 @@ def verify_local_project(docker):
 
 
 def recreate(docker, agent_options):
-    docker(*COMPOSE, "up", "-d", "--no-deps", "--no-build", "--force-recreate", "--wait",
+    docker(*COMPOSE, "up", "-d", "--no-deps", "--no-build", "--pull", "never", "--force-recreate", "--wait",
            "--wait-timeout", "60", *FIXTURES, agent_options=agent_options)
 
 
@@ -97,7 +99,7 @@ def verify_outage(docker):
         durations = [timed_audit(None) for _ in range(OUTAGE_REQUESTS)]
         print(f"PASS 本地 OAP 停止期间 {OUTAGE_REQUESTS} 次模拟审核均成功，最大 {max(durations):.2f} ms")
     finally:
-        docker(*COMPOSE, "up", "-d", "--no-deps", "--wait", "--wait-timeout", "120", "oap")
+        docker(*COMPOSE, "start", "--wait", "--wait-timeout", "120", "oap")
     wait_for_reporting()
     print("PASS OAP 恢复后，新 Trace 重新可查")
 
@@ -121,9 +123,16 @@ def interrupt(signum, _frame):
 def main():
     signal.signal(signal.SIGTERM, interrupt)
     docker = local_docker()
-    verify_local_project(docker)
-    verify_outage(docker)
-    verify_rollback(docker)
+    try:
+        LOCK_DIR.mkdir(mode=0o700)
+    except FileExistsError as error:
+        raise RuntimeError(f"另一项 M0 操作正在执行，或存在遗留锁：{LOCK_DIR}") from error
+    try:
+        verify_local_project(docker)
+        verify_outage(docker)
+        verify_rollback(docker)
+    finally:
+        LOCK_DIR.rmdir()
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@
 | SkyWalking Java Agent | 9.8.0，采集 Tomcat、HTTP Client 和 PostgreSQL JDBC Span |
 | SkyWalking OAP | 11.1.0，接收并查询链路、指标和原生 Profiling |
 | BanyanDB | 0.11.2，保存观测数据 |
-| Horizon | 1.1.0，主要入口：服务指标、拓扑、链路、日志与 Trace 诊断 |
+| Horizon | 固定提交的 Horizon fork，主要入口：服务指标、拓扑、链路、日志与 Trace 诊断 |
 | 采集 Agent（PDA-PROBE） | SkyWalking 插件，采集业务语义、SQL 模板与耗时证据，上报证据接入服务 |
 | 证据接入服务 | Spring Boot，校验、幂等接收与查询证据批次（端口 18083） |
 | 诊断服务 | Spring Boot，只读 OAP 的关系图、确定性规则诊断、异步分析与治理内核（端口 18084） |
@@ -21,15 +21,28 @@
 
 ## 本地启动
 
-准备已启动的本地 Docker（使用 Unix socket）、Docker Compose v2、Node.js 24.7 或更新版本，以及 Python 3.10 或更新版本。在工程根目录执行：
+需要本机 Docker（Unix socket）、支持 `up --wait` 的 Docker Compose 和 Node.js 24.7 或更新版本。启动器等待九个容器健康；每个 Docker 环境只运行一套 `pda-m0`。端口 `12800`、`18080`、`18081`、`18083`、`18084` 必须空闲。验收脚本另需 Python 3.10 或更新版本。
+
+**方式一：已有下载的镜像归档。** 在与镜像同版本的工程目录执行，不联网拉取或构建镜像：
+
+```bash
+node deploy/local.mjs --images "$HOME/Downloads/pda-m0-images"
+```
+
+**方式二：从 Git 拉取并构建。** 克隆 `baseline/m0` 分支后，在工程目录先构建 Horizon，再构建其余本地镜像并启动：
+
+```bash
+node deploy/horizon-source.mjs
+```
 
 ```bash
 node deploy/local.mjs
 ```
 
-脚本构建模拟镜像并运行 JUnit，随后等待六个容器健康。首次启动需要下载镜像和 Maven 依赖。每个 Docker 环境只运行一套 `pda-m0`；端口 `18080`、`18081`、`12800` 必须空闲。
+克隆命令、七个镜像的归档导出方式和排障步骤见[部署手册](docs/m0-runbook.md#2-部署选择一种方式)。
 
 - [Horizon](http://127.0.0.1:18081)：默认管理员 `admin`，口令 `admin`，仅绑定本机回环地址。可用 `PDA_M0_ADMIN_USER`、`PDA_M0_ADMIN_PASSWORD` 覆盖；默认口令只用于本地调试，不得用于共享或对外环境。
+- [日志检索](http://127.0.0.1:18081/logs)：先[批准 Elasticsearch 地址](docs/m0-runbook.md#42-elasticsearch-日志检索)，再在 **管理 → Log sources** 配置数据源；未配置时页面说明没有可选数据源。指标、Trace、告警和拓扑仍由 OAP 提供。
 - [模拟审核](http://127.0.0.1:18080/orders/audit?delayMs=1237)：成功时在响应头返回 `X-Trace-Id`。
 - [OAP 健康接口](http://127.0.0.1:12800/healthcheck)：HTTP 200 表示查询服务健康，不代表业务链路已完整上报。
 - [诊断管理台](http://127.0.0.1:18084/)：诊断服务的调试与运维入口（总览、关系图、灰度、采集策略、数据接入、模型路由、工具、评测、告警、审计、系统管理与证据校验）；日常诊断在 Horizon 内完成。
@@ -101,12 +114,12 @@ NODE_PATH="$PWD/.m0/browser-test/node_modules" node tests/m0_horizon.cjs "$TRACE
 python3 tests/m0_resilience.py
 ```
 
-验证 OAP 断链时业务正常、恢复后新 Trace 可查，以及不加载 Agent 时业务正常且不再返回 Trace ID。脚本尝试恢复原配置；若进程被强制杀死，重新执行 `node deploy/local.mjs` 可恢复本地栈。两种模式分别预热 30 次后测量 100 次串行请求的延迟 P50、P95。该测量包含 HTTP、JDBC 与 Docker 转发开销，不是生产容量或性能预算验证。实测数据见[本地验收记录](docs/m0-validation.md)。
+验证 OAP 断链时业务正常、恢复后新 Trace 可查，以及不加载 Agent 时业务正常且不再返回 Trace ID。脚本尝试恢复原配置；若进程被强制杀死，检查[遗留锁](docs/m0-runbook.md#8-停止重启与升级)后按原部署方式恢复。两种模式分别预热 30 次后测量 100 次串行请求的延迟 P50、P95。该测量包含 HTTP、JDBC 与 Docker 转发开销，不是生产容量或性能预算验证。实测数据见[本地验收记录](docs/m0-validation.md)。
 
 停止服务（保留 BanyanDB 观测卷）：
 
 ```bash
-docker compose stop
+node deploy/local.mjs stop
 ```
 
 ## 使用边界

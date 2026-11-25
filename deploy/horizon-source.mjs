@@ -2,10 +2,11 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { localDocker, projectRoot } from './docker.mjs';
+import { verifyProjectOwner, withProjectLock } from './project-guard.mjs';
 
 const REPO = process.env.PDA_HORIZON_REPO ?? 'https://github.com/quejianxin/skywalking-horizon-ui.git';
-// 默认跟随带 AI 设置页的功能分支；生产复现请用 PDA_HORIZON_REF 固定提交号。
-const REF = process.env.PDA_HORIZON_REF ?? 'feature/pda-ai-settings';
+// 默认固定本部署版本验证过的 Horizon 提交，不随功能分支移动。
+const REF = process.env.PDA_HORIZON_REF ?? '1f87db0f97f88bb72d857bce40cde0e8a372dc83';
 const IMAGE = process.env.PDA_HORIZON_IMAGE ?? 'pda-horizon-ui:local';
 const SOURCE = join(projectRoot, '.m0', 'horizon-source');
 
@@ -28,10 +29,11 @@ function prepareSource() {
   return git(['-C', SOURCE, 'rev-parse', 'HEAD']);
 }
 
-function main() {
+function build(docker) {
+  verifyProjectOwner(docker);
   const commit = prepareSource();
   process.stdout.write(`构建 ${IMAGE}（${REF} @ ${commit}）\n`);
-  const result = localDocker()(['build', '--build-arg', 'BUILD_NODE_HEAP_MB=4096', '-t', IMAGE, SOURCE], {
+  const result = docker(['build', '--build-arg', 'BUILD_NODE_HEAP_MB=4096', '-t', IMAGE, SOURCE], {
     stdio: 'inherit',
   });
   if (result.error) throw result.error;
@@ -40,7 +42,8 @@ function main() {
 }
 
 try {
-  main();
+  const docker = localDocker();
+  withProjectLock(() => build(docker));
 } catch (error) {
   process.stderr.write(`构建 Horizon 镜像失败：${error.message}\n`);
   process.exitCode = 1;

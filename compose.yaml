@@ -29,7 +29,8 @@ x-fixture: &fixture
 
 services:
   banyandb:
-    image: apache/skywalking-banyandb:0.11.2@sha256:d49b8e1671ea987ffff58b23ffc0e527a12e3b2a0406e17eb5038fe7cb111cd7
+    # 离线归档用版本标签恢复镜像；在线启动默认校验仓库摘要。
+    image: apache/skywalking-banyandb:0.11.2${PDA_M0_BANYANDB_DIGEST-@sha256:d49b8e1671ea987ffff58b23ffc0e527a12e3b2a0406e17eb5038fe7cb111cd7}
     command:
       - standalone
       - --schema-server-root-path=/data
@@ -46,7 +47,7 @@ services:
       retries: 15
 
   oap:
-    image: apache/skywalking-oap-server:11.1.0-java17@sha256:517b99b7db9649c3df9812137804820d159d88a6b6e6e9c12d086e8ee340b543
+    image: apache/skywalking-oap-server:11.1.0-java17${PDA_M0_OAP_DIGEST-@sha256:517b99b7db9649c3df9812137804820d159d88a6b6e6e9c12d086e8ee340b543}
     depends_on:
       banyandb:
         condition: service_healthy
@@ -90,6 +91,10 @@ services:
       # 留空则不显示诊断入口；诊断服务不可达时入口仍在，点击后如实报错并可重试。
       HORIZON_DIAG_URL: ${PDA_M0_DIAG_URL:-http://diagnosis:8080}
       HORIZON_DIAG_TOKEN: ${PDA_M0_DIAG_TOKEN:-}
+      # 日志检索的 Elasticsearch 数据源清单，由“管理 → Log sources”维护并落在
+      # 持久卷里；不配置时该页只读，检索页没有可查的数据源。
+      HORIZON_LOG_SOURCES_FILE: /data/log-sources.json
+      HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS: ${HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS:-}
     volumes:
       - horizon-data:/data
     ports:
@@ -101,7 +106,7 @@ services:
       retries: 15
 
   fixture-db:
-    image: postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    image: postgres:17.10-alpine${PDA_M0_POSTGRES_DIGEST-@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193}
     environment:
       POSTGRES_USER: pda_demo
       POSTGRES_DB: pda_demo
@@ -149,7 +154,7 @@ services:
       - "127.0.0.1:18080:8080"
 
   ingest-db:
-    image: postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    image: postgres:17.10-alpine${PDA_M0_POSTGRES_DIGEST-@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193}
     environment:
       POSTGRES_USER: pda_ingest
       POSTGRES_DB: pda_ingest
