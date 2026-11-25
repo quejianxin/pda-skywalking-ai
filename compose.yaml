@@ -75,7 +75,9 @@ services:
     environment:
       HORIZON_OAP_QUERY_URL: http://oap:12800
       HORIZON_OAP_ADMIN_URL: http://oap:17128
-      HORIZON_TEMPLATES_MODE: readonly
+      # live：模板由 OAP 的 /ui-management/templates 读写并持久化；存储不可达时
+      # 按 Horizon 契约阻断而不是回退内置模板。无模板管理能力的 OAP 用 readonly。
+      HORIZON_TEMPLATES_MODE: ${PDA_M0_TEMPLATES_MODE:-live}
       HORIZON_MCP_ENABLED: "false"
       HORIZON_TRUSTED_LINK_DOMAINS: '[]'
       HORIZON_AUTH_LOCAL_USERS: ${PDA_M0_HORIZON_USERS:-[]}

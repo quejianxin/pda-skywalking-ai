@@ -66,7 +66,7 @@ PDA_HORIZON_REF=59a515519220d854a1ca1f6bec1961040c1b7758 node deploy/horizon-sou
 PDA_M0_ADMIN_PASSWORD='<独立口令>' node deploy/local.mjs
 ```
 
-需要让 AI 管理页能保存模型地址时，同时提供部署方批准的出站目标：
+本机演示栈默认已放行 DeepSeek 官方 API 端点 `https://api.deepseek.com`，一般无需额外设置。需要改名单时在启动前提供部署方批准的出站目标；设 `PDA_M0_AI_ALLOWED_BASE_URLS=none` 可清空名单，此时 AI 管理页只读：
 
 ```bash
 PDA_M0_ADMIN_PASSWORD='<独立口令>' \
@@ -74,6 +74,8 @@ PDA_M0_AI_ALLOWED_BASE_URLS='https://api.deepseek.com,https://models.example.com
 PDA_M0_AI_ALLOWED_BEDROCK_REGIONS='us-east-1,us-west-2' \
 node deploy/local.mjs
 ```
+
+名单写入 `.m0/horizon.env`，后续启动沿用；名单只在 Horizon 启动时读取。
 
 脚本会：
 
@@ -91,8 +93,9 @@ node deploy/local.mjs
 | `PDA_M0_PROJECT` | `pda-m0` | Compose 项目名，也决定数据卷前缀 |
 | `PDA_M0_ADMIN_USER` | `admin` | Horizon 管理员账号；改名须同时提供新口令 |
 | `PDA_M0_ADMIN_PASSWORD` | `admin` | 首次启动口令；仅限本机调试默认值 |
-| `PDA_M0_AI_ALLOWED_BASE_URLS` | 空 | 允许保存的模型端点（OpenAI 兼容地址或 Anthropic 网关），逗号分隔 |
+| `PDA_M0_AI_ALLOWED_BASE_URLS` | `https://api.deepseek.com` | 允许保存的模型端点（OpenAI 兼容地址或 Anthropic 网关），逗号分隔；设 `none` 清空 |
 | `PDA_M0_AI_ALLOWED_BEDROCK_REGIONS` | 空 | 允许保存的 Bedrock 区域，逗号分隔 |
+| `PDA_M0_TEMPLATES_MODE` | `live` | 仪表板模板来源：`live` 由 OAP 存储读写；`readonly` 只用内置模板 |
 | `PDA_HORIZON_REF` | `feature/pda-ai-settings` | 构建 Horizon 镜像的分支或提交 |
 | `PDA_HORIZON_IMAGE` | `pda-horizon-ui:local` | Compose 使用的 Horizon 镜像 |
 
@@ -140,12 +143,22 @@ python3 tests/m0_resilience.py
 
 验证 OAP 断链时业务正常、恢复后新 Trace 可查，以及不加载 Agent 时业务不再返回 Trace ID。若进程被强制杀死，重新执行 `node deploy/local.mjs` 可恢复本地栈。
 
+### 4.4 仪表板模板配置
+
+Horizon 的 layer / overview / alert / 3D 模板默认使用 `live` 模式：启动时把内置模板播种到 OAP 的 `ui_template` 存储，之后以 OAP 存储为准。在 **管理 → 仪表板模板**（英文 **Admin → Dashboard templates**）编辑并推送后，刷新页面与重启容器仍然保留。
+
+- 模板存储不可达（OAP 未就绪）时，配置界面按设计进入阻断态并显示连接横幅，不会用内置模板冒充已保存配置；OAP 恢复后自动可写。
+- 需要完全使用内置模板、不调用存储时，设 `PDA_M0_TEMPLATES_MODE=readonly` 后重新执行 `node deploy/local.mjs`。
+- 模板数据保存在 `pda-m0_observability` 卷（BanyanDB），随该卷备份与恢复。
+
 ## 5. AI 助手配置（管理页）
 
 入口：Horizon → **管理 → AI 助手**（英文界面为 **Admin → AI assistant**）。页面需要 `ai-settings:read` 查看、`ai-settings:write` 修改；仅拥有其他管理权限不会自动获得这两项。
 
 - 提供方支持 `openai-compatible`（OpenAI、DeepSeek、本地模型或网关）、`bedrock` 和 `anthropic`。选择 `anthropic` 时基础地址可留空，留空即调用 Anthropic 官方端点；填写地址则表示自建网关。
-- 接口地址必须是无用户信息、查询参数和片段的 http(s) 完整端点，且必须已列入 `PDA_M0_AI_ALLOWED_BASE_URLS`；Bedrock 区域必须已列入 `PDA_M0_AI_ALLOWED_BEDROCK_REGIONS`。名单为空时可以查看页面但无法保存。
+- 接口地址必须是无用户信息、查询参数和片段的 http(s) 完整端点，且必须已列入 `PDA_M0_AI_ALLOWED_BASE_URLS`；Bedrock 区域必须已列入 `PDA_M0_AI_ALLOWED_BEDROCK_REGIONS`。页面会直接列出已批准的地址；保存被拒时错误信息也会给出名单和下一步。名单为空（`none`）时可以查看页面但无法保存。
+- 填写的是 API 基础地址，例如 DeepSeek 为 `https://api.deepseek.com`；`https://platform.deepseek.com` 是控制台页面，不是模型端点。模型标识按供应商实际值填写（如 `deepseek-chat`）。
+- 本机演示栈默认放行 `https://api.deepseek.com`；名单只在该列表范围内生效，不会因页面填写而扩大。
 - 名单只在 Horizon 进程启动时读取，修改后执行 `docker compose restart horizon` 或重新运行 `node deploy/local.mjs`。
 - 保存立即生效，无需重启容器；设置写入 `pda-m0_horizon-data` 卷中的 `/data/ai-settings.json`（权限 `0600`）。
 - 密钥保存后不再回显；目标未变时留空表示沿用，勾选“保存时删除已存密钥”才会清除。
@@ -280,7 +293,7 @@ docker compose -p pda-m0 logs --tail=200 ingest
 
 | 现象 | 处理 |
 | --- | --- |
-| AI 管理页可打开但保存提示地址未获批准 | 把完整端点加入 `PDA_M0_AI_ALLOWED_BASE_URLS` 后重启 Horizon；Bedrock 同理检查区域名单 |
+| AI 管理页可打开但保存提示地址未获批准 | 错误信息会列出已批准的地址：改用其中之一，或把完整 API 端点（不是控制台页面）加入 `PDA_M0_AI_ALLOWED_BASE_URLS` 后重启 Horizon；Bedrock 同理检查区域名单 |
 | Horizon 启动失败并提示设置文件非法 | 不要删除卷，先从备份恢复合法文件；或确认放弃旧密钥后删除卷内 `/data/ai-settings.json` 再启动 |
 | 证据接入 401 | 检查 `.m0/ingest.env` 中令牌与请求头是否一致；容器重建不会更换已有令牌 |
 | 证据接入 `CHECKSUM_MISMATCH` | 重新计算文件 SHA-256，把十六进制值作为 `checksum` 查询参数 |
@@ -294,7 +307,7 @@ docker compose -p pda-m0 logs --tail=200 ingest
 - OAP 查询端口没有登录校验；Horizon 是唯一带用户认证的入口，且默认禁用 MCP。
 - 证据接入使用 Bearer 令牌双角色鉴权；令牌自动生成并保存在 `.m0/ingest.env`（0600），按凭据管理，不要提交到仓库。
 - 模拟数据库和证据元数据库使用临时数据，仅用于本机验收，不要接入真实数据。
-- 管理页保存的模型地址受部署名单约束；不要用通配或短前缀放行整个域，按需列出完整端点。
+- 管理页保存的模型地址受部署名单约束；不要用通配或短前缀放行整个域，按需列出完整端点。本机默认只放行 DeepSeek 官方 API 端点，可用 `PDA_M0_AI_ALLOWED_BASE_URLS=none` 清空。
 - JDBC 绑定参数不采集；原生 Profiling 可能附带请求参数，因此只允许使用合成请求。
 
 ## 12. 验证边界（NOT_RUN）

@@ -42,7 +42,8 @@ node deploy/local.mjs
 
 - 保存立即生效，无需重建容器；配置写入 `pda-m0_horizon-data` 卷中的 `/data/ai-settings.json`（权限 `0600`）。
 - 密钥保存后不再回显；目标未变时留空表示沿用，勾选“保存时删除已存密钥”才会清除。
-- 接口地址和 Bedrock 区域必须落在部署方批准的名单内：启动时设置 `PDA_M0_AI_ALLOWED_BASE_URLS`、`PDA_M0_AI_ALLOWED_BEDROCK_REGIONS`。名单为空时页面可以打开但保存会被拒绝，修改名单后需重建 Horizon 容器（重新执行 `node deploy/local.mjs`）。
+- 接口地址和 Bedrock 区域必须落在部署方批准的名单内：启动时设置 `PDA_M0_AI_ALLOWED_BASE_URLS`、`PDA_M0_AI_ALLOWED_BEDROCK_REGIONS`。本机演示栈默认只放行 `https://api.deepseek.com`；设 `PDA_M0_AI_ALLOWED_BASE_URLS=none` 可清空名单（页面只读）。填写的是 API 基础地址（OpenAI 兼容端点），不是 `platform.deepseek.com` 这类控制台页面；保存成功与否以服务端校验为准，被拒时页面会列出已批准地址。
+- 仪表板模板默认使用 `live` 模式：layer / overview / alert / 3D 模板由 OAP 的 `/ui-management/templates` 读写并随观测卷持久化。需要改用内置模板时设 `PDA_M0_TEMPLATES_MODE=readonly`。
 - 旧 `.m0/ai.env` 中的密钥不会被自动迁移；需要时在设置页重新填写一次。
 
 配置台仍可用，但只查看容器状态，不再保存密钥：
