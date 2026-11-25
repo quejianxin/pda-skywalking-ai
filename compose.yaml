@@ -85,6 +85,11 @@ services:
       HORIZON_AI_SETTINGS_FILE: /data/ai-settings.json
       HORIZON_AI_ALLOWED_BASE_URLS: ${PDA_M0_AI_ALLOWED_BASE_URLS:-}
       HORIZON_AI_ALLOWED_BEDROCK_REGIONS: ${PDA_M0_AI_ALLOWED_BEDROCK_REGIONS:-}
+      # SkyWalking 为主：Trace 瀑布、日志、拓扑、告警仍由 OAP 提供；诊断服务只在
+      # Trace 详情里补 OAP 协议没有的规则判定、SQL 聚合、锁等待、异步与线程归因。
+      # 留空则不显示诊断入口；诊断服务不可达时入口仍在，点击后如实报错并可重试。
+      HORIZON_DIAG_URL: ${PDA_M0_DIAG_URL:-http://diagnosis:8080}
+      HORIZON_DIAG_TOKEN: ${PDA_M0_DIAG_TOKEN:-}
     volumes:
       - horizon-data:/data
     ports:

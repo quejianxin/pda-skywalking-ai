@@ -96,6 +96,8 @@ node deploy/local.mjs
 | `PDA_M0_AI_ALLOWED_BASE_URLS` | `https://api.deepseek.com` | 允许保存的模型端点（OpenAI 兼容地址或 Anthropic 网关），逗号分隔；设 `none` 清空 |
 | `PDA_M0_AI_ALLOWED_BEDROCK_REGIONS` | 空 | 允许保存的 Bedrock 区域，逗号分隔 |
 | `PDA_M0_TEMPLATES_MODE` | `live` | 仪表板模板来源：`live` 由 OAP 存储读写；`readonly` 只用内置模板 |
+| `PDA_M0_DIAG_URL` | `http://diagnosis:8080` | Horizon 读取诊断服务的地址；留空则隐藏 Trace 详情里的诊断入口 |
+| `PDA_M0_DIAG_TOKEN` | 空 | 诊断服务 Bearer 令牌，只在 Horizon 服务端使用；诊断服务启用鉴权（`PDA_DIAG_TOKENS`）时必填 |
 | `PDA_HORIZON_REF` | `feature/pda-ai-settings` | 构建 Horizon 镜像的分支或提交 |
 | `PDA_HORIZON_IMAGE` | `pda-horizon-ui:local` | Compose 使用的 Horizon 镜像 |
 
@@ -105,13 +107,13 @@ node deploy/local.mjs
 
 | 入口 | 地址 | 说明 |
 | --- | --- | --- |
-| Horizon 控制台 | `http://127.0.0.1:18081` | 服务指标、拓扑、Trace 查询、AI 助手管理页 |
+| Horizon 控制台 | `http://127.0.0.1:18081` | 主要入口：服务指标、拓扑、Trace 查询与 Trace 诊断、AI 助手管理页 |
 | 配置台 | `node deploy/console.mjs` 后 `http://127.0.0.1:18082` | 只读查看本机容器状态，不保存任何密钥 |
 | 模拟业务 | `http://127.0.0.1:18080/orders/audit?delayMs=1237` | 响应头 `X-Trace-Id` 为链路 ID |
 | OAP 健康检查 | `http://127.0.0.1:12800/healthcheck` | HTTP 200 表示查询服务健康 |
 | 证据接入健康检查 | `http://127.0.0.1:18083/health` | HTTP 200 表示服务就绪 |
 | 诊断服务 | `http://127.0.0.1:18084/diagnosis/health` | 诊断服务健康检查 |
-| 诊断管理台 | `http://127.0.0.1:18084/` | 13 页只读/操作台：总览、故障、关系图、治理与证据校验 |
+| 诊断管理台 | `http://127.0.0.1:18084/` | 诊断服务的调试与运维台（13 页）；日常诊断在 Horizon 内完成 |
 
 ## 4. M0 监控功能使用
 
@@ -124,6 +126,8 @@ curl -s -o /dev/null -D - "http://127.0.0.1:18080/orders/audit?delayMs=1237" | g
 ```
 
 在 Horizon 打开 **Trace inspect → Trace ID**，填写该 ID 后点 **Run query**，应看到 `GET:/orders/audit` 与 `GET:/internal/audit` 两段调用及 JDBC Span。SQL 以 `SELECT 1 FROM pg_sleep(?)` 占位符保存，不采集绑定参数。
+
+Trace 详情右上角的 **Diagnosis** 打开同一 Trace 的诊断结论：入口/数据库/推断计数、规则判定（critical/warning）、SQL 模板聚合（含样本语句）、锁等待（已验证/未验证）、异步分段与线程归因。入口只在诊断服务已配置且当前角色持有 `diagnosis:read` 时显示；诊断服务不可达时面板给出错误并可重试。链路瀑布、日志、拓扑与告警仍由 Horizon 原生页面负责。
 
 ### 4.2 原生 Profiling
 
@@ -373,9 +377,9 @@ docker compose -p pda-m0 logs --tail=200 ingest
 
 T16 的采集侧（M1）已实现：probe-extension 的 SQL 事件只上报 `sqlTemplate`（占位符语句），不采集绑定参数；本接口提供语句文本字面量的二次脱敏验证。真实生产数据的敏感参数验证标 `NOT_RUN`。
 
-## 16. 诊断管理台
+## 16. 诊断管理台（调试与运维入口）
 
-浏览器打开 `http://127.0.0.1:18084/`。页面由诊断服务自带静态资源提供，不依赖外网或 CDN。
+日常诊断以 Horizon 为主：Trace 详情里的 **Diagnosis** 面板已经覆盖规则判定、SQL 聚合、锁等待、异步与线程。管理台用于完整治理操作、批量查询和排障，浏览器打开 `http://127.0.0.1:18084/`；页面由诊断服务自带静态资源提供，不依赖外网或 CDN。
 
 - 左侧 13 页：总览、故障、关系图、Agent、采集策略、数据接入、Provider/模型/路由、Prompt/工作流/工具、知识库/评测、告警、审计、系统管理、证据校验。
 - 顶栏“访问令牌”：启用鉴权时填写 Bearer 令牌，只存 `sessionStorage`，关闭标签页即清除；未启用鉴权可留空。
