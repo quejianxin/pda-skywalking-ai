@@ -1,10 +1,15 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, rmdirSync } from 'node:fs';
 import { projectName, projectRoot } from './docker.mjs';
+import { dockerText } from './release-images.mjs';
 
-const LOCK_DIR = `/tmp/${projectName}.deploy.lock`;
+const LOCK_DIR = '/tmp/pda-horizon-fusion.deploy.lock';
 const OWNER_TEMPLATE = '{{.Label "com.docker.compose.project.working_dir"}}';
+const VOLUME_OWNER_LABEL = 'org.pda.horizon.owner';
+const VOLUME_SUFFIXES = ['observability', 'horizon-data', 'ingest-data', 'ingest-objects'];
+export const VOLUME_OWNER = createHash('sha256').update(projectRoot).digest('hex');
 
-/** 跨检出目录串行化；不依赖 TMPDIR 或 Docker context 的别名。 */
+/** 源码镜像构建和发布镜像导入、打包及容器变更必须串行。 */
 export function withProjectLock(operation) {
   try {
     mkdirSync(LOCK_DIR, { mode: 0o700 });
@@ -19,8 +24,7 @@ export function withProjectLock(operation) {
   }
 }
 
-/** 返回本目录是否已有容器；标签不明或不一致时不允许修改。 */
-export function verifyProjectOwner(docker) {
+function verifyContainerOwner(docker) {
   const current = docker(['ps', '-a', '--filter', `label=com.docker.compose.project=${projectName}`,
     '--format', OWNER_TEMPLATE], {
     encoding: 'utf8',
@@ -35,4 +39,19 @@ export function verifyProjectOwner(docker) {
     throw new Error(`本 Docker 环境已由其他目录启动 ${projectName}，不会覆盖现有容器`);
   }
   return directories.length > 0;
+}
+
+function verifyVolumeOwner(docker) {
+  const names = new Set(dockerText(docker, ['volume', 'ls', '--quiet']).split('\n'));
+  const volumes = VOLUME_SUFFIXES.map((suffix) => `${projectName}_${suffix}`).filter((name) => names.has(name));
+  const format = `{{with .Labels}}{{index . "${VOLUME_OWNER_LABEL}"}}{{end}}`;
+  for (const volume of volumes) {
+    const owner = dockerText(docker, ['volume', 'inspect', '--format', format, volume]);
+    if (owner !== VOLUME_OWNER) throw new Error(`数据卷 ${volume} 不属于当前目录或归属未知；请恢复原部署或使用新实例`);
+  }
+  return volumes.length > 0;
+}
+
+export function verifyProjectOwner(docker) {
+  return { hasContainers: verifyContainerOwner(docker), hasVolumes: verifyVolumeOwner(docker) };
 }

@@ -1,4 +1,4 @@
-name: pda-m0
+name: pda-horizon-fusion
 
 x-fixture-env: &fixture-env
   JAVA_TOOL_OPTIONS: ${PDA_M0_AGENT_OPTIONS--javaagent:/skywalking/agent/skywalking-agent.jar}
@@ -15,8 +15,12 @@ x-fixture-env: &fixture-env
   PDA_PROBE_COLLECTOR_TOKEN: ${PDA_INGEST_COLLECTOR_TOKEN:?需要 PDA_INGEST_COLLECTOR_TOKEN，请用 node deploy/local.mjs 启动}
   PDA_PROBE_DATA_DIR: /tmp/pda-probe
 
+x-volume: &owned-volume
+  labels:
+    org.pda.horizon.owner: ${PDA_FUSION_VOLUME_OWNER:-}
+
 x-fixture: &fixture
-  image: pda-m0-fixture:local
+  image: ${PDA_FUSION_FIXTURE_IMAGE:-pda-m0-fixture:source-pda-horizon-fusion}
   pull_policy: never
   init: true
   cap_drop: [ALL]
@@ -29,8 +33,7 @@ x-fixture: &fixture
 
 services:
   banyandb:
-    # 离线归档用版本标签恢复镜像；在线启动默认校验仓库摘要。
-    image: apache/skywalking-banyandb:0.11.2${PDA_M0_BANYANDB_DIGEST-@sha256:d49b8e1671ea987ffff58b23ffc0e527a12e3b2a0406e17eb5038fe7cb111cd7}
+    image: ${PDA_FUSION_BANYANDB_IMAGE:-apache/skywalking-banyandb:0.11.2@sha256:d49b8e1671ea987ffff58b23ffc0e527a12e3b2a0406e17eb5038fe7cb111cd7}
     command:
       - standalone
       - --schema-server-root-path=/data
@@ -47,7 +50,7 @@ services:
       retries: 15
 
   oap:
-    image: apache/skywalking-oap-server:11.1.0-java17${PDA_M0_OAP_DIGEST-@sha256:517b99b7db9649c3df9812137804820d159d88a6b6e6e9c12d086e8ee340b543}
+    image: ${PDA_FUSION_OAP_IMAGE:-apache/skywalking-oap-server:11.1.0-java17@sha256:517b99b7db9649c3df9812137804820d159d88a6b6e6e9c12d086e8ee340b543}
     depends_on:
       banyandb:
         condition: service_healthy
@@ -59,7 +62,7 @@ services:
       SW_TELEMETRY: prometheus
       SW_RECEIVER_PROFILE: default
     ports:
-      - "127.0.0.1:12800:12800"
+      - "127.0.0.1:${PDA_HORIZON_OAP_PORT:-12800}:12800"
     healthcheck:
       test: [CMD, curl, -fsS, --max-time, "3", "http://127.0.0.1:12800/healthcheck"]
       start_period: 30s
@@ -68,7 +71,7 @@ services:
       retries: 24
 
   horizon:
-    image: ${PDA_HORIZON_IMAGE:-pda-horizon-ui:local}
+    image: ${PDA_FUSION_HORIZON_IMAGE:-pda-horizon-ui:source-pda-horizon-fusion}
     pull_policy: never
     depends_on:
       oap:
@@ -78,27 +81,37 @@ services:
       HORIZON_OAP_ADMIN_URL: http://oap:17128
       # live：模板由 OAP 的 /ui-management/templates 读写并持久化；存储不可达时
       # 按 Horizon 契约阻断而不是回退内置模板。无模板管理能力的 OAP 用 readonly。
-      HORIZON_TEMPLATES_MODE: ${PDA_M0_TEMPLATES_MODE:-live}
+      HORIZON_TEMPLATES_MODE: ${HORIZON_TEMPLATES_MODE:-${PDA_M0_TEMPLATES_MODE:-live}}
       HORIZON_MCP_ENABLED: "false"
       HORIZON_TRUSTED_LINK_DOMAINS: '[]'
-      HORIZON_AUTH_LOCAL_USERS: ${PDA_M0_HORIZON_USERS:-[]}
+      HORIZON_AUTH_LOCAL_USERS: ${PDA_M0_HORIZON_USERS:?缺少本机管理员配置，请用 node deploy/local.mjs 启动}
+      HORIZON_RBAC_BUILTIN_ROLES: keep
+      HORIZON_RBAC_ROLES: ${PDA_HORIZON_ROLES:-null}
+      HORIZON_DIAGNOSIS_STATE_DIR: /data/diagnosis
+      HORIZON_DIAGNOSIS_BUSINESS_MAPPING: ${PDA_HORIZON_BUSINESS_MAPPING:-[]}
+      HORIZON_INGEST_URL: http://ingest:8080
+      HORIZON_INGEST_OPS_TOKEN: ${PDA_INGEST_OPS_TOKEN:?需要 PDA_INGEST_OPS_TOKEN，请用 node deploy/local.mjs 启动}
+      HORIZON_COLLECTION_POLICY_VERSION: ${PDA_HORIZON_COLLECTION_POLICY_VERSION:-}
       # 管理页写入的 AI 设置（含密钥）保存在持久卷；地址和区域只能取部署方批准的名单。
       HORIZON_AI_SETTINGS_FILE: /data/ai-settings.json
       HORIZON_AI_ALLOWED_BASE_URLS: ${PDA_M0_AI_ALLOWED_BASE_URLS:-}
       HORIZON_AI_ALLOWED_BEDROCK_REGIONS: ${PDA_M0_AI_ALLOWED_BEDROCK_REGIONS:-}
-      # SkyWalking 为主：Trace 瀑布、日志、拓扑、告警仍由 OAP 提供；诊断服务只在
-      # Trace 详情里补 OAP 协议没有的规则判定、SQL 聚合、锁等待、异步与线程归因。
-      # 留空则不显示诊断入口；诊断服务不可达时入口仍在，点击后如实报错并可重试。
-      HORIZON_DIAG_URL: ${PDA_M0_DIAG_URL:-http://diagnosis:8080}
-      HORIZON_DIAG_TOKEN: ${PDA_M0_DIAG_TOKEN:-}
       # 日志检索的 Elasticsearch 数据源清单，由“管理 → Log sources”维护并落在
       # 持久卷里；不配置时该页只读，检索页没有可查的数据源。
       HORIZON_LOG_SOURCES_FILE: /data/log-sources.json
       HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS: ${HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS:-}
+      HORIZON_LOG_RULE_ENGINE_ENABLED: ${HORIZON_LOG_RULE_ENGINE_ENABLED:-0}
+      HORIZON_LOG_INCIDENT_CAPTURE_ENABLED: ${HORIZON_LOG_INCIDENT_CAPTURE_ENABLED:-0}
+      HORIZON_LOG_INCIDENT_CAPTURE_PRE_MINUTES: ${HORIZON_LOG_INCIDENT_CAPTURE_PRE_MINUTES:-5}
+      HORIZON_LOG_INCIDENT_CAPTURE_POST_MINUTES: ${HORIZON_LOG_INCIDENT_CAPTURE_POST_MINUTES:-10}
+      HORIZON_LOG_INCIDENT_CAPTURE_RETENTION_DAYS: ${HORIZON_LOG_INCIDENT_CAPTURE_RETENTION_DAYS:-7}
+      HORIZON_LOG_RULE_CHANNELS: ${HORIZON_LOG_RULE_CHANNELS:-[]}
+      HORIZON_LOG_RULE_WEBHOOK_ALLOWED_HOSTS: ${HORIZON_LOG_RULE_WEBHOOK_ALLOWED_HOSTS:-}
+      HORIZON_LOG_RULE_WEBHOOK_SECRET: ${HORIZON_LOG_RULE_WEBHOOK_SECRET:-}
     volumes:
       - horizon-data:/data
     ports:
-      - "127.0.0.1:18081:8081"
+      - "127.0.0.1:${PDA_HORIZON_HORIZON_PORT:-18081}:8081"
     healthcheck:
       test: [CMD, wget, -q, -T, "3", -O, /dev/null, "http://127.0.0.1:8081/api/health"]
       interval: 3s
@@ -106,7 +119,7 @@ services:
       retries: 15
 
   fixture-db:
-    image: postgres:17.10-alpine${PDA_M0_POSTGRES_DIGEST-@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193}
+    image: ${PDA_FUSION_POSTGRES_IMAGE:-postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193}
     environment:
       POSTGRES_USER: pda_demo
       POSTGRES_DB: pda_demo
@@ -124,6 +137,8 @@ services:
     <<: *fixture
     build:
       context: ./tests/m0-fixture
+      labels:
+        org.opencontainers.image.revision: ${PDA_FUSION_PROJECT_REVISION:-}
       # probe-extension：PDA-PROBE 采集扩展源码目录，在 fixture 镜像内构建插件 JAR。
       additional_contexts:
         probe-extension: ./src/probe-extension
@@ -151,10 +166,10 @@ services:
       PDA_M0_ROLE: webservice
       PDA_M0_M_SERVICE: http://mservice:8080/internal/audit
     ports:
-      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:${PDA_HORIZON_FIXTURE_PORT:-18080}:8080"
 
   ingest-db:
-    image: postgres:17.10-alpine${PDA_M0_POSTGRES_DIGEST-@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193}
+    image: ${PDA_FUSION_POSTGRES_IMAGE:-postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193}
     environment:
       POSTGRES_USER: pda_ingest
       POSTGRES_DB: pda_ingest
@@ -168,10 +183,12 @@ services:
       retries: 15
 
   ingest:
-    image: pda-m1-ingest:local
+    image: ${PDA_FUSION_INGEST_IMAGE:-pda-m1-ingest:source-pda-horizon-fusion}
     pull_policy: never
     build:
       context: ./src/ingest-service
+      labels:
+        org.opencontainers.image.revision: ${PDA_FUSION_PROJECT_REVISION:-}
     init: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -186,36 +203,11 @@ services:
       PDA_INGEST_OPS_TOKEN: ${PDA_INGEST_OPS_TOKEN:?需要 PDA_INGEST_OPS_TOKEN，请用 node deploy/local.mjs 启动}
       JAVA_OPTS: -Xms64m -Xmx256m
     ports:
-      - "127.0.0.1:18083:8080"
+      - "127.0.0.1:${PDA_HORIZON_INGEST_PORT:-18083}:8080"
     volumes:
       - ingest-objects:/data/objects
     healthcheck:
       test: [CMD, bash, -c, 'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /health HTTP/1.0\r\n\r\n" >&3; grep -q " 200 " <&3']
-      start_period: 20s
-      interval: 5s
-      timeout: 4s
-      retries: 15
-
-  diagnosis:
-    image: pda-m2-diagnosis:local
-    pull_policy: never
-    build:
-      context: ./src/diagnosis-service
-    init: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    depends_on:
-      oap:
-        condition: service_healthy
-    environment:
-      PDA_DIAG_OAP_URL: http://oap:12800
-      PDA_DIAG_INGEST_URL: http://ingest:8080
-      PDA_DIAG_INGEST_OPS_TOKEN: ${PDA_INGEST_OPS_TOKEN:?需要 PDA_INGEST_OPS_TOKEN，请用 node deploy/local.mjs 启动}
-      JAVA_OPTS: -Xms64m -Xmx256m
-    ports:
-      - "127.0.0.1:18084:8080"
-    healthcheck:
-      test: [CMD, bash, -c, 'exec 3<>/dev/tcp/127.0.0.1/8080; printf "GET /diagnosis/health HTTP/1.0\r\n\r\n" >&3; grep -q " 200 " <&3']
       start_period: 20s
       interval: 5s
       timeout: 4s
@@ -226,7 +218,7 @@ networks:
     internal: true
 
 volumes:
-  observability:
-  horizon-data:
-  ingest-data:
-  ingest-objects:
+  observability: *owned-volume
+  horizon-data: *owned-volume
+  ingest-data: *owned-volume
+  ingest-objects: *owned-volume

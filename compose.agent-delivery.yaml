@@ -1,0 +1,24 @@
+# 由宿主设置 PDA_AGENT_DELIVERY_DIR 后启用；Horizon 只能写请求目录。
+services:
+  horizon:
+    environment:
+      HORIZON_AGENT_DELIVERY_DIR: /agent-delivery
+      HORIZON_AGENT_DELIVERY_KEY_FILE: /run/agent-delivery/key
+    volumes:
+      - type: bind
+        source: "${PDA_AGENT_DELIVERY_DIR:?请指定预建的 Agent 下发共享目录}"
+        target: /agent-delivery
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDA_AGENT_DELIVERY_DIR:?请指定预建的 Agent 下发共享目录}/requests"
+        target: /agent-delivery/requests
+        bind:
+          create_host_path: false
+      - type: bind
+        source: "${PDA_AGENT_DELIVERY_KEY_FILE:?请指定宿主私有签名密钥文件}"
+        target: /run/agent-delivery/key
+        read_only: true
+        bind:
+          create_host_path: false

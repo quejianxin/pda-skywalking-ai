@@ -1,83 +1,20 @@
-import * as crypto from 'node:crypto';
-import { existsSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { composeFile, localDocker, projectName, projectRoot } from './docker.mjs';
-import { readEnvFile, writeEnvFile } from './env-file.mjs';
-import { loadIngestEnv } from './ingest-env.mjs';
-import { verifyProjectOwner, withProjectLock } from './project-guard.mjs';
+import { argon2Sync } from 'node:crypto';
+import { resolve } from 'node:path';
+import { localDocker } from './docker.mjs';
+import { persistIngestEnv, prepareIngestEnv } from './ingest-env.mjs';
+import { persistHorizonUsers, prepareHorizonUsers } from './horizon-users.mjs';
+import { verifyProjectOwner, VOLUME_OWNER, withProjectLock } from './project-guard.mjs';
+import { projectRevision, withBuildSource } from './project-source.mjs';
+import { COMPOSE, CONFIG_ENV, dockerPlatform, HORIZON_IMAGE, matchingReleaseAlreadyLoaded, offlineImageEnv,
+  ONLINE_IMAGE_ENV, PINNED_SERVICES, PROJECT_IMAGES, requiredImages, requireRevision, runDocker, verifyImage,
+  verifyLoadedImages, withVerifiedRelease } from './release-images.mjs';
 
-const ARCHIVE_PATTERN = /\.tar(\.gz)?$/;
 const DOCKER_LOAD_TIMEOUT = 600_000;
-const ARCHIVE_IMAGE_ENV = {
-  PDA_M0_BANYANDB_DIGEST: '',
-  PDA_M0_OAP_DIGEST: '',
-  PDA_M0_POSTGRES_DIGEST: '',
-};
+const START_TIMEOUT_SECONDS = '180';
+const AGENT_OPTIONS = '-javaagent:/skywalking/agent/skywalking-agent.jar';
 
-const username = process.env.PDA_M0_ADMIN_USER ?? 'admin';
-const password = process.env.PDA_M0_ADMIN_PASSWORD ?? 'admin';
-const agentOptions = '-javaagent:/skywalking/agent/skywalking-agent.jar';
-const ingestEnvPath = join(projectRoot, '.m0', 'ingest.env');
-const compose = ['compose', '--project-name', projectName, '--file', composeFile];
-const usersEnvPath = join(projectRoot, '.m0', 'horizon.env');
-// 本机演示栈默认只放行 DeepSeek 官方 API 端点，便于 AI 助手页直接保存；
-// 设置 PDA_M0_AI_ALLOWED_BASE_URLS=none 可清空名单（清空后页面只读）。
-const DEFAULT_AI_ALLOWED_BASE_URLS = 'https://api.deepseek.com';
-const AI_ALLOWLIST_DISABLED = 'none';
-
-function resolveAllowedBaseUrls(existing) {
-  const requested = process.env.PDA_M0_AI_ALLOWED_BASE_URLS;
-  if (requested !== undefined) {
-    return requested.trim() === AI_ALLOWLIST_DISABLED ? '' : requested;
-  }
-  const saved = existing.PDA_M0_AI_ALLOWED_BASE_URLS;
-  if (saved === undefined || saved.trim() === '') {
-    return DEFAULT_AI_ALLOWED_BASE_URLS;
-  }
-  return saved;
-}
-
-function passwordHash(password) {
-  const memory = 65_536;
-  const passes = 3;
-  const parallelism = 1;
-  const nonce = crypto.randomBytes(16);
-  const hash = crypto.argon2Sync('argon2id', { message: password, nonce, memory, passes, parallelism, tagLength: 32 });
-  const encode = (bytes) => bytes.toString('base64').replace(/=+$/, '');
-  return `$argon2id$v=19$m=${memory},t=${passes},p=${parallelism}$${encode(nonce)}$${encode(hash)}`;
-}
-
-function loadHorizonUsers() {
-  const existing = readEnvFile(usersEnvPath);
-  const users = resolveUsers(existing);
-  // 出站名单只在进程启动时读取：优先当前环境，其次沿用上次保存的值。
-  const env = {
-    PDA_M0_HORIZON_USERS: users,
-    HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS: process.env.HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS
-      ?? existing.HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS ?? '',
-    PDA_M0_AI_ALLOWED_BASE_URLS: resolveAllowedBaseUrls(existing),
-    PDA_M0_AI_ALLOWED_BEDROCK_REGIONS: process.env.PDA_M0_AI_ALLOWED_BEDROCK_REGIONS
-      ?? existing.PDA_M0_AI_ALLOWED_BEDROCK_REGIONS ?? '',
-  };
-  writeEnvFile(usersEnvPath, env);
-  return env;
-}
-
-function resolveUsers(existing) {
-  if (existing.PDA_M0_HORIZON_USERS && process.env.PDA_M0_ADMIN_PASSWORD === undefined) {
-    if (process.env.PDA_M0_ADMIN_USER !== undefined) {
-      throw new Error('更换管理员账号时也必须设置 PDA_M0_ADMIN_PASSWORD');
-    }
-    return existing.PDA_M0_HORIZON_USERS;
-  }
-  return JSON.stringify([{ username, passwordHash: passwordHash(password), roles: ['admin'] }]);
-}
-
-/** `--images <目录>`：镜像已在本机，直接从目录里的归档加载并跳过构建。 */
 function parseArgs(argv) {
-  if (argv.length === 0) {
-    return { action: 'up', imagesDir: null };
-  }
+  if (argv.length === 0) return { action: 'up', imagesDir: null };
   const [flag, directory] = argv;
   if (argv.length === 1 && flag === 'stop') return { action: 'stop' };
   if (argv.length !== 2 || flag !== '--images' || !directory || directory.startsWith('--')) {
@@ -87,98 +24,65 @@ function parseArgs(argv) {
 }
 
 function loadImages(docker, directory) {
-  const archives = readdirSync(directory, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && ARCHIVE_PATTERN.test(entry.name))
-    .map((entry) => entry.name)
-    .sort();
-  if (archives.length === 0) {
-    throw new Error(`目录里没有镜像归档（*.tar / *.tar.gz）：${directory}`);
-  }
-  for (const name of archives) {
-    const result = docker(['load', '-i', join(directory, name)], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
-      timeout: DOCKER_LOAD_TIMEOUT,
-    });
-    if (result.error || result.status !== 0) {
-      throw new Error(`加载镜像归档失败：${name}`, { cause: result.error });
+  return withVerifiedRelease(directory, docker, (fd, manifest) => {
+    if (!matchingReleaseAlreadyLoaded(docker, manifest)) {
+      runDocker(docker, ['load', '--platform', manifest.platform], {
+        stdio: [fd, 'inherit', 'inherit'], timeout: DOCKER_LOAD_TIMEOUT,
+      });
+      verifyLoadedImages(docker, manifest);
     }
-  }
-  process.stdout.write(`已从 ${directory} 加载 ${archives.length} 个镜像归档\n`);
-}
-
-/** 镜像清单由 compose 自己解析，脚本里不再抄第二份，改了 compose 也不会漂移。 */
-function requiredImages(docker, envOverrides) {
-  const result = docker([...compose, 'config', '--images'], {
-    envOverrides,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'inherit'],
-    timeout: 30_000,
+    process.stdout.write(`离线镜像已校验：部署 ${manifest.projectRevision}，Horizon ${manifest.horizonRevision}\n`);
+    return offlineImageEnv(manifest.releaseId);
   });
-  if (result.error || result.status !== 0) {
-    throw new Error('无法解析 compose.yaml 中的镜像清单', { cause: result.error });
-  }
-  return [...new Set(result.stdout.split('\n').map((line) => line.trim()).filter(Boolean))];
 }
 
-function verifyImages(docker, images) {
-  const missing = images.filter((image) => docker(['image', 'inspect', image], {
-    stdio: ['ignore', 'ignore', 'ignore'],
-    timeout: 30_000,
-  }).status !== 0);
-  if (missing.length > 0) {
-    throw new Error(`缺少镜像：${missing.join('、')}；请确认归档目录包含部署所需的全部镜像`);
+function buildImages(docker) {
+  const revision = projectRevision();
+  const horizonRevision = requireRevision(process.env.PDA_HORIZON_REF, 'PDA_HORIZON_REF');
+  const platform = dockerPlatform(docker);
+  verifyImage(docker, HORIZON_IMAGE, platform, horizonRevision);
+  const buildEnv = { ...CONFIG_ENV, ...ONLINE_IMAGE_ENV,
+    DOCKER_DEFAULT_PLATFORM: platform, PDA_FUSION_PROJECT_REVISION: revision };
+  withBuildSource(revision, (file) => runDocker(docker,
+    [...COMPOSE.slice(0, -1), file, 'build', 'mservice', 'ingest'], { envOverrides: buildEnv }));
+  runDocker(docker, [...COMPOSE, 'pull', ...Object.keys(PINNED_SERVICES)], { envOverrides: buildEnv });
+  for (const image of requiredImages(docker, ONLINE_IMAGE_ENV)) {
+    verifyImage(docker, image, platform, PROJECT_IMAGES.includes(image) ? revision : undefined);
   }
+  return ONLINE_IMAGE_ENV;
 }
 
 function stop(docker) {
-  if (!verifyProjectOwner(docker)) {
-    process.stdout.write('本目录没有可停止的 M0 容器\n');
+  const { hasContainers } = verifyProjectOwner(docker);
+  if (!hasContainers) {
+    process.stdout.write('本目录没有可停止的 Horizon 融合栈容器\n');
     return;
   }
-  if (!existsSync(ingestEnvPath)) throw new Error('缺少 .m0/ingest.env，请恢复原部署文件后再停止');
-  const result = docker([...compose, '--env-file', ingestEnvPath, 'stop'], { stdio: 'inherit' });
-  if (result.error) throw result.error;
-  process.exitCode = result.status ?? 1;
+  const envOverrides = { ...CONFIG_ENV, ...ONLINE_IMAGE_ENV, PDA_FUSION_VOLUME_OWNER: VOLUME_OWNER };
+  runDocker(docker, [...COMPOSE, 'stop'], { envOverrides });
 }
 
 function start(docker, imagesDir) {
-  if (typeof crypto.argon2Sync !== 'function') {
-    throw new Error(`需要 Node.js 24.7 或更新版本，当前为 ${process.version}`);
-  }
+  if (typeof argon2Sync !== 'function') throw new Error(`需要 Node.js 24.7 或更新的 24.x 版本，当前为 ${process.version}`);
+  const { hasContainers, hasVolumes } = verifyProjectOwner(docker);
+  const isFresh = !hasContainers && !hasVolumes;
+  const users = prepareHorizonUsers(isFresh);
+  const ingest = prepareIngestEnv(isFresh);
+  const imageEnv = imagesDir === null ? buildImages(docker) : loadImages(docker, imagesDir);
   verifyProjectOwner(docker);
-  const usersEnv = loadHorizonUsers();
-  const ingestEnv = loadIngestEnv();
-  const isOffline = imagesDir !== null;
-  const envOverrides = {
-    ...usersEnv,
-    ...ingestEnv,
-    ...(isOffline ? ARCHIVE_IMAGE_ENV : {}),
-    PDA_M0_AGENT_OPTIONS: agentOptions,
-  };
-  if (isOffline) {
-    loadImages(docker, imagesDir);
-    verifyImages(docker, requiredImages(docker, envOverrides));
-  }
-  const modeArgs = isOffline ? ['--no-build', '--pull', 'never'] : ['--build'];
-  verifyProjectOwner(docker);
-  const composeArgs = [...compose, 'up', '-d', ...modeArgs, '--wait', '--wait-timeout', '180'];
-  const result = docker(composeArgs, { envOverrides, stdio: 'inherit' });
-  if (result.error) {
-    throw result.error;
-  }
-  if (result.status === 0) {
-    process.stdout.write('Horizon: http://127.0.0.1:18081，使用本机管理员账号登录；AI 入口在“管理 → AI 助手”。\n');
-    const allowedBaseUrls = usersEnv.PDA_M0_AI_ALLOWED_BASE_URLS;
-    process.stdout.write(`AI 模型地址白名单：${allowedBaseUrls === '' ? '（空，页面只读）' : allowedBaseUrls}\n`);
-    process.stdout.write(`仪表板模板模式：${process.env.PDA_M0_TEMPLATES_MODE ?? 'live'}（live 由 OAP 存储读写）\n`);
-    if (allowedBaseUrls === '') {
-      process.stdout.write('提示：设置 PDA_M0_AI_ALLOWED_BASE_URLS 后重新启动，AI 管理页才能保存模型地址。\n');
-    }
-    process.stdout.write('配置台: node deploy/console.mjs 后打开 http://127.0.0.1:18082（查看本机容器状态）。\n');
-    process.stdout.write(`证据接入: http://127.0.0.1:18083/health；上报与查询令牌见 .m0/ingest.env（权限 0600）\n`);
-  }
-  process.exitCode = result.status ?? 1;
+  persistIngestEnv(ingest);
+  persistHorizonUsers(users);
+  const { env: usersEnv, isDefaultPassword } = users;
+  if (isDefaultPassword) process.stderr.write('已初始化本机默认管理员：admin / admin，仅限回环演示。\n');
+  const envOverrides = { ...usersEnv, ...ingest.env, ...imageEnv, PDA_FUSION_VOLUME_OWNER: VOLUME_OWNER,
+    DOCKER_DEFAULT_PLATFORM: dockerPlatform(docker), PDA_M0_AGENT_OPTIONS: AGENT_OPTIONS };
+  runDocker(docker, [...COMPOSE, 'up', '-d', '--no-build', '--pull', 'never',
+    '--wait', '--wait-timeout', START_TIMEOUT_SECONDS], { envOverrides });
+  const port = process.env.PDA_HORIZON_HORIZON_PORT || '18081';
+  process.stdout.write(`Horizon: http://127.0.0.1:${port}，使用本机管理员登录。\n`);
+  const templatesMode = process.env.HORIZON_TEMPLATES_MODE || process.env.PDA_M0_TEMPLATES_MODE || 'live';
+  process.stdout.write(`仪表板模板模式：${templatesMode}\n`);
+  if (!usersEnv.PDA_M0_AI_ALLOWED_BASE_URLS) process.stdout.write('未批准 AI 模型地址；诊断使用本地规则。\n');
 }
 
 try {
@@ -186,6 +90,6 @@ try {
   const docker = localDocker();
   withProjectLock(() => command.action === 'stop' ? stop(docker) : start(docker, command.imagesDir));
 } catch (error) {
-  process.stderr.write(`M0 操作失败：${error.message}\n`);
+  process.stderr.write(`Horizon 融合栈操作失败：${error.message}\n`);
   process.exitCode = 1;
 }

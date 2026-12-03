@@ -1,17 +1,17 @@
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
 
 const LINE_PATTERN = /^([A-Z][A-Z0-9_]*)=(.*)$/;
 
 /** 读取 KEY="VALUE" 形式的本地环境文件；文件不存在时返回空对象。 */
-export function readEnvFile(path) {
+export function readEnvFile(path, missing = {}) {
   let text;
   try {
     text = readFileSync(path, 'utf8');
   } catch (error) {
     if (error.code === 'ENOENT') {
-      return {};
+      return missing;
     }
     throw error;
   }
@@ -29,7 +29,7 @@ export function readEnvFile(path) {
  * 以 0600 权限原子写入环境文件。调用方保证值不含换行；
  * 这里再次校验，避免把密钥写成多行污染解析。
  */
-export function writeEnvFile(path, entries) {
+export function writeEnvFile(path, entries, { exclusive = false } = {}) {
   const lines = Object.entries(entries).map(([key, value]) => {
     const text = String(value ?? '');
     if (/[\r\n]/.test(text)) {
@@ -39,9 +39,12 @@ export function writeEnvFile(path, entries) {
   });
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const temporary = `${path}.${randomBytes(4).toString('hex')}.tmp`;
-  writeFileSync(temporary, `${lines.join('\n')}\n`, { mode: 0o600 });
-  chmodSync(temporary, 0o600);
-  renameSync(temporary, path);
+  writeFileSync(temporary, `${lines.join('\n')}\n`, { flag: 'wx', mode: 0o600 });
+  if (exclusive) {
+    try { linkSync(temporary, path); } finally { unlinkSync(temporary); }
+  } else {
+    try { renameSync(temporary, path); } catch (error) { unlinkSync(temporary); throw error; }
+  }
 }
 
 function unquote(value) {

@@ -1,427 +1,260 @@
-# 本地部署与运维手册（M0 监控 + 证据接入）
+# SkyWalking Horizon 融合版：本地部署与运维手册
 
-本手册说明如何从本地镜像归档或 Git 源码部署、验证和维护本机测试环境。两种方式启动的是同一套九容器 Compose 栈：
+本手册适用于本机合成业务环境。两条部署路径使用同一份 Compose 和同一对部署仓、Horizon 源码版本。运维只登录 Horizon；无需独立配置台或诊断台。Compose 启动八个服务，使用六个镜像。Elasticsearch 和模型均为可选的外部依赖，不随栈启动。
 
-1. **M0 本地监控**：SkyWalking Agent、OAP、BanyanDB 和 Horizon。验证模拟业务的跨服务链路、JDBC 耗时和慢请求采样；可在 Horizon 配置 AI 助手及 Elasticsearch 日志数据源。
-2. **证据接入服务（PDA-INGEST）**：接收 JFR 证据包与证据事件，提供事件查询、对象下载审计与接入计数。
-3. **诊断服务**：在 Horizon 的 Trace 详情中补充规则判定、SQL 聚合等分析；Horizon 仍是日常入口。
+## 1. 准备环境
 
-真实苍穹 7.0 应用、真实模型供应商和多实例部署不在本手册范围，相关项均为 `NOT_RUN`。
-
-## 1. 前置条件
-
-- 本地 Docker，且当前 context 指向本机 Unix socket；脚本会拒绝远程 context；仅在专用本机测试 Docker 中运行。
-- Docker Compose v2 或更新版本，需支持 `config --images`、`up --wait --pull never` 和 `start --wait`。源码构建另需 Git 与网络。离线启动不需要 Git，但须提前拿到与镜像同版本的部署目录。
-- Node.js 24.7 或更新版本（启动脚本依赖 `crypto.argon2Sync`）。
-- Python 3.10 或更新版本（仅验收脚本需要）。
-- 端口 `18080`、`18081`、`18083`、`18084`、`12800` 空闲；配置台另用 `18082`。每个 Docker 环境只支持一套 `pda-m0`，不要用第二个目录覆盖正在运行的实例。
+- 启动本机 Docker。当前 context 必须指向本机 Unix socket；只在受控的本地 Docker 环境运行。
+- 安装 Node.js 24.7 或更新的 24.x 版本、支持 `image inspect --platform` 的 Docker 客户端及服务端（API 1.49 或更新），以及支持 `config --images`、`up --wait`、`--pull never` 和命名构建上下文的 Docker Compose。仅源码构建需要 Git 及网络，目标离线机不需要 Git。
+- Docker 平台必须与离线包一致：如 Apple Silicon 的 `linux/arm64`、多数 Intel/AMD 主机的 `linux/amd64`。按 `docker version` 显示的**服务端**平台选择，不按宿主机名称猜测。
 
 ```bash
-docker version
+docker version --format '{{.Server.Os}}/{{.Server.Arch}}'
+```
+
+```bash
 docker compose version
+```
+
+```bash
 node --version
-python3 --version
 ```
 
-## 2. 部署：选择一种方式
+Horizon、OAP 查询、模拟业务与证据接入只发布到 `127.0.0.1`。默认端口分别为 `18081`、`12800`、`18080`、`18083`；冲突时可分别设置 `PDA_HORIZON_HORIZON_PORT`、`PDA_HORIZON_OAP_PORT`、`PDA_HORIZON_FIXTURE_PORT` 和 `PDA_HORIZON_INGEST_PORT`。同一 Docker 服务端不能从两个目录启动同名 `pda-horizon-fusion` 项目。需要并存时，为新增部署设置 `PDA_HORIZON_INSTANCE`（例如 `qa`，最多 20 个小写字母、数字或连字符，首字符不能为连字符），并为四个端口设置不同值。它会将项目名和状态目录分别改为 `pda-horizon-fusion-qa`、`.m0/fusion-qa`；构建、启动、打包和停止时须使用同一实例名。源码构建使用实例专用镜像标签，离线镜像使用发布专用标签；不要手工改写这些标签。
 
-### 方式一：从本地下载目录加载镜像
+## 2. 从离线归档部署
 
-将可信来源提供的 `.tar` 或 `.tar.gz` 镜像归档放到 `~/Downloads/pda-m0-images/`（也可用其他目录）。同时解压与镜像同版本的工程部署包，进入包含 `compose.yaml` 和 `deploy/` 的工程根目录。只有镜像文件还不能启动整套服务。镜像平台须和目标 Docker 一致，例如 Apple Silicon 通常为 `linux/arm64`，Intel/AMD 主机通常为 `linux/amd64`。
-
-```bash
-node deploy/local.mjs --images "$HOME/Downloads/pda-m0-images"
-```
-
-启动器逐份执行 `docker load`，核对 Compose 所需镜像是否齐全，再以 `--no-build --pull never` 启动并等待健康检查。核对的是本机 Docker 已有的镜像引用；部署前应从提供方确认归档校验和、版本及平台。缺镜像时会列出名字，不启动容器。官方镜像归档必须保留版本标签；仅按仓库摘要保存不保证 `docker load` 后能恢复对应引用。不要把其他项目镜像放入该目录，也不要将 `.m0`、凭据或运行数据随部署包分发。
-
-#### 在有网构建机上制作镜像归档
-
-先在与部署目标相同的镜像平台上完成方式二。下列命令将已校验摘要的官方镜像标记为离线所需的版本标签，再把七个镜像合并导出；使用默认 `PDA_HORIZON_IMAGE`，若替换过 Horizon 标签，导出和离线部署都须使用相同的标签。
+1. 在下载目录找到配对的 `pda-horizon-fusion-<架构>.tar.gz` 与 `.tar.gz.sha256`。从可信渠道确认包、配套 SHA-256、Docker 平台及两仓提交号。SHA-256 能发现传输损坏，不能证明提供者身份。
+2. 进入这两个文件所在的目录。以下以 `arm64` 为例，其他架构将文件名和目录名一起替换。校验通过后，在新建的空目录中解压：
 
 ```bash
-mkdir -p "$HOME/Downloads/pda-m0-images"
+shasum -a 256 -c pda-horizon-fusion-arm64.tar.gz.sha256
 ```
 
 ```bash
-(
-  set -eu
-  for image in \
-    'apache/skywalking-banyandb:0.11.2@sha256:d49b8e1671ea987ffff58b23ffc0e527a12e3b2a0406e17eb5038fe7cb111cd7' \
-    'apache/skywalking-oap-server:11.1.0-java17@sha256:517b99b7db9649c3df9812137804820d159d88a6b6e6e9c12d086e8ee340b543' \
-    'postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193'
-  do
-    docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
-    docker tag "$image" "${image%@*}"
-  done
-  docker save -o "$HOME/Downloads/pda-m0-images/pda-m0.tar" \
-    pda-m0-fixture:local pda-horizon-ui:local pda-m1-ingest:local pda-m2-diagnosis:local \
-    apache/skywalking-banyandb:0.11.2 apache/skywalking-oap-server:11.1.0-java17 postgres:17.10-alpine
-)
-```
-
-### 方式二：从 Git 拉取并在本机构建镜像
-
-首次获取工程（需要仓库读取权限）；已有检出的，在 `baseline/m0` 分支上用 `git pull --ff-only origin baseline/m0` 更新即可。
-
-```bash
-git clone --branch baseline/m0 --single-branch https://github.com/quejianxin/pda-skywalking-ai.git
+mkdir horizon-install
 ```
 
 ```bash
-cd pda-skywalking-ai
+tar -xzf pda-horizon-fusion-arm64.tar.gz -C horizon-install
 ```
 
-先拉取 Horizon fork 并构建 `pda-horizon-ui:local`；Compose 不会单独构建 Horizon。启动器默认固定本部署版本对应的 Horizon 提交，并打印实际所用提交号。需要选择其他版本时，可用 `PDA_HORIZON_REF` 指定完整提交号。
+```bash
+cd horizon-install/pda-horizon-fusion-arm64
+```
+
+3. 运行启动器。它先核对 `images.json`、`compose.yaml`、Docker 平台与 `images.tar`，执行 `docker load`，再核对六个镜像的架构、内容指纹和自有镜像的提交标签。同一发布已完整导入并通过校验时直接复用；同名镜像内容冲突或只导入了部分镜像时停止，不覆盖现有标签。最后使用 `--no-build --pull never` 启动并等待健康检查。**不要另执行 `docker load`，也不要把外层 `.tar.gz` 直接交给 Docker。**
+
+```bash
+node deploy/local.mjs --images .
+```
+
+归档包含镜像、运行所需的 Compose、启动脚本、镜像清单和本手册。不包含模型设置或已批准的模型地址、管理员哈希、接入令牌、数据库口令、ES 账户、私有名单、现场数据或持久卷。Horizon 的可选出站功能默认不配置。
+
+## 3. 从 Git 构建并部署
+
+这条路径从两个 Git 提交构建全部自有镜像，不需要离线包。执行构建的机器需要 Git、Node.js 24.7 或更新的 24.x、可用的 Docker 服务端，以及访问两个 Git 仓库、npm 和 Maven 的网络。
+
+### 3.1 确定并导出提交号
+
+从交付记录或同版 `images.json` 取得 `projectRevision` 和 `horizonRevision`。两者必须是完整的 40 位提交号；不要用分支名、短提交或带用户名、令牌的 URL。下面的命令只在当前终端生效，换终端后需要重新导出。
+
+```bash
+export PROJECT_REPO='https://<部署仓地址>.git'
+export PROJECT_REF='<40 位部署仓提交>'
+export PDA_HORIZON_REPO='https://<Horizon fork 地址>.git'
+export PDA_HORIZON_REF='<40 位 Horizon 提交>'
+```
+
+### 3.2 检出部署仓
+
+```bash
+git clone "$PROJECT_REPO" pda-horizon-fusion
+```
+
+```bash
+cd pda-horizon-fusion
+```
+
+```bash
+git checkout --detach "$PROJECT_REF"
+```
+
+构建脚本只接受该提交的 Git 树。部署配置或构建源码有未提交改动时，`node deploy/local.mjs` 会拒绝构建，先提交或还原再继续。
+
+### 3.3 构建 Horizon 镜像
 
 ```bash
 node deploy/horizon-source.mjs
 ```
 
-再构建模拟业务、证据接入和诊断镜像，拉取缺失的摘要固定官方镜像并启动整套栈：
+脚本以只读方式抓取 `PDA_HORIZON_REF` 对应提交，确认提交号，然后把该提交的源码交给 Docker 构建；未跟踪文件、本机设置和运行数据不会进入镜像。已有可信的 Horizon 本地 Git 检出时，先清除仓库地址，再改用绝对路径：
+
+```bash
+unset PDA_HORIZON_REPO
+export PDA_HORIZON_CHECKOUT='/绝对路径/skywalking-horizon-ui'
+```
+
+此时仍必须设置 `PDA_HORIZON_REF`。`PDA_HORIZON_REPO` 与 `PDA_HORIZON_CHECKOUT` 只能二选一。
+
+### 3.4 构建并启动整套服务
 
 ```bash
 node deploy/local.mjs
 ```
 
-首次构建需要访问 GitHub、容器镜像仓库、Maven 和 npm 依赖源，可能耗时数分钟。
+首次执行会构建模拟业务与接入服务镜像，拉取固定摘要的 OAP、BanyanDB 和 PostgreSQL，创建本地状态目录 `.m0/fusion`，然后启动八个服务并等待健康检查。全新安装会在启动前生成管理员 `admin`，初始口令为 `admin`，不需要手工建号；账号哈希保存在 `.m0/fusion/horizon.env`（权限 `0600`），正常重启沿用，不会重置口令。该状态目录和凭据不得提交或打包。
 
-### 两种方式共用的首次启动设置
+默认配置：
 
-启动、停止、Horizon 源码构建和容错验收不会同时执行，并会拒绝修改由其他目录启动的同名项目。首次启动生成 Horizon 管理员 Argon2id 哈希和证据接入凭据，分别保存在 `.m0/horizon.env` 和 `.m0/ingest.env`（权限 `0600`），后续启动沿用。默认管理员为 `admin` / `admin`，仅限本机调试；需要自定义时，在执行所选启动命令前设置 `PDA_M0_ADMIN_USER` 和 `PDA_M0_ADMIN_PASSWORD`。不要把实际口令写进可提交文件或命令历史。
-
-本机演示栈默认放行 `https://api.deepseek.com`。如需改名单，在启动前设置 `PDA_M0_AI_ALLOWED_BASE_URLS` 和 `PDA_M0_AI_ALLOWED_BEDROCK_REGIONS`；将前者设为 `none` 可清空地址名单。
-
-### 可覆盖的环境变量
-
-| 变量 | 默认值 | 说明 |
+| 项目 | 默认值 | 说明 |
 | --- | --- | --- |
-| `PDA_M0_ADMIN_USER` | `admin` | Horizon 管理员账号；改名须同时提供新口令 |
-| `PDA_M0_ADMIN_PASSWORD` | `admin` | 首次启动口令；仅限本机调试默认值 |
-| `PDA_M0_AI_ALLOWED_BASE_URLS` | `https://api.deepseek.com` | 允许保存的模型端点（OpenAI 兼容地址或 Anthropic 网关），逗号分隔；设 `none` 清空 |
-| `PDA_M0_AI_ALLOWED_BEDROCK_REGIONS` | 空 | 允许保存的 Bedrock 区域，逗号分隔 |
-| `HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS` | 空 | 允许的 Elasticsearch 基础地址，逗号分隔，精确匹配；显式设空可撤销全部地址 |
-| `PDA_M0_TEMPLATES_MODE` | `live` | 仪表板模板来源：`live` 由 OAP 存储读写；`readonly` 只用内置模板 |
-| `PDA_M0_DIAG_URL` | `http://diagnosis:8080` | Horizon 读取诊断服务的地址；留空则隐藏 Trace 详情里的诊断入口 |
-| `PDA_M0_DIAG_TOKEN` | 空 | 诊断服务 Bearer 令牌，只在 Horizon 服务端使用；诊断服务启用鉴权（`PDA_DIAG_TOKENS`）时必填 |
-| `PDA_HORIZON_REF` | `1f87db0f97f88bb72d857bce40cde0e8a372dc83` | 构建 Horizon 镜像的提交或分支；默认固定本部署版本 |
-| `PDA_HORIZON_IMAGE` | `pda-horizon-ui:local` | Compose 使用的 Horizon 镜像 |
+| 仪表板模板 | `live` | 从 OAP 的 `/ui-management/templates` 读取并发布；OAP 10 没有该接口，才显式设置 `HORIZON_TEMPLATES_MODE=readonly`。 |
+| 诊断与日志状态 | `/data/diagnosis` | Compose 内持久卷；保存诊断任务、审批、日志规则和留证记录。 |
+| 日志数据源 | `/data/log-sources.json` | 首次为空，可在 **管理 → 日志源** 添加；需要显式批准基础地址。 |
+| 账号 | `admin / admin` | 只绑定 `127.0.0.1`，仅用于本机演示，不得用于共享或生产环境。 |
 
-证据接入的令牌与数据库口令由脚本自动生成到 `.m0/ingest.env`，一般不需要手动设置；如需固定值，在启动前创建 `.m0/ingest.env` 写入 `PDA_INGEST_COLLECTOR_TOKEN`、`PDA_INGEST_OPS_TOKEN`、`PDA_INGEST_DB_PASSWORD` 即可。
+端口默认是 Horizon `18081`、OAP 查询 `12800`、模拟业务 `18080`、接入服务 `18083`；用 `PDA_HORIZON_HORIZON_PORT`、`PDA_HORIZON_OAP_PORT`、`PDA_HORIZON_FIXTURE_PORT`、`PDA_HORIZON_INGEST_PORT` 改端口。需要并存第二套实例时再设置 `PDA_HORIZON_INSTANCE` 并同步改四个端口。
 
-## 3. 访问入口
-
-| 入口 | 地址 | 说明 |
-| --- | --- | --- |
-| Horizon 控制台 | `http://127.0.0.1:18081` | 主要入口：服务指标、拓扑、Trace、日志检索与 AI 助手管理页 |
-| 配置台 | `node deploy/console.mjs` 后 `http://127.0.0.1:18082` | 只读查看本机容器状态，不保存任何密钥 |
-| 模拟业务 | `http://127.0.0.1:18080/orders/audit?delayMs=1237` | 响应头 `X-Trace-Id` 为链路 ID |
-| OAP 健康检查 | `http://127.0.0.1:12800/healthcheck` | HTTP 200 表示查询服务健康 |
-| 证据接入健康检查 | `http://127.0.0.1:18083/health` | HTTP 200 表示服务就绪 |
-| 诊断服务 | `http://127.0.0.1:18084/diagnosis/health` | 诊断服务健康检查 |
-| 诊断管理台 | `http://127.0.0.1:18084/` | 诊断服务的调试与运维台（13 页）；日常诊断在 Horizon 内完成 |
-
-## 4. M0 监控功能使用
-
-### 4.1 链路验证
-
-生成一条链路：
+### 3.5 验证安装
 
 ```bash
-curl -s -o /dev/null -D - "http://127.0.0.1:18080/orders/audit?delayMs=1237" | grep -i '^x-trace-id'
+curl -fsS http://127.0.0.1:18081/api/health
 ```
 
-在 Horizon 打开 **Trace inspect → Trace ID**，填写该 ID 后点 **Run query**，应看到 `GET:/orders/audit` 与 `GET:/internal/audit` 两段调用及 JDBC Span。SQL 以 `SELECT 1 FROM pg_sleep(?)` 占位符保存，不采集绑定参数。
+打开 [Horizon](http://127.0.0.1:18081/login)，用 `admin / admin` 登录，然后核对：
 
-Trace 详情右上角的 **Diagnosis** 打开同一 Trace 的诊断结论：入口/数据库/推断计数、规则判定（critical/warning）、SQL 模板聚合（含样本语句）、锁等待（已验证/未验证）、异步分段与线程归因。入口只在诊断服务已配置且当前角色持有 `diagnosis:read` 时显示；诊断服务不可达时面板给出错误并可重试。链路瀑布、日志、拓扑与告警仍由 Horizon 原生页面负责。
+- **管理 → 层级仪表板** 能读到 OAP 模板并显示同步状态；若被阻断，先检查 OAP 管理端 `/ui-management/templates` 是否可达，不要假设会自动回退内置模板。
+- **运维 → 日志规则** 显示评估引擎状态；配置日志源并设置 `HORIZON_LOG_RULE_ENGINE_ENABLED=1` 后才开始定时评估。
+- **管理 → 诊断审计** 与 **运维 → 诊断任务** 可打开；若提示状态目录未配置，检查 `HORIZON_DIAGNOSIS_STATE_DIR` 和卷权限。
 
-### 4.2 Elasticsearch 日志检索
-
-先按完整基础地址配置出站名单，并重新执行**原本选择的部署命令**。需要凭据的 Elasticsearch 必须使用启用证书校验的 HTTPS。下面的 HTTP 地址只适用于 Elasticsearch 在 Docker Desktop 宿主机、无认证且已隔离的本机测试；地址要从 Horizon 容器可达，容器内的 `127.0.0.1` 指向容器自身。两条命令选一条：
-
-```bash
-HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS=http://host.docker.internal:9200 node deploy/local.mjs --images "$HOME/Downloads/pda-m0-images"
-```
-
-```bash
-HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS=http://host.docker.internal:9200 node deploy/local.mjs
-```
-
-名单保存在本机 `.m0/horizon.env`，再次启动时沿用；显式设空可清空。只列出可信的 Elasticsearch 地址，不会跟随重定向。之后打开 **管理 → Log sources**，用只读索引账号添加并测试数据源。在 [Log search](http://127.0.0.1:18081/logs) 输入如 `level:ERROR AND timeout` 的查询；**Link traces** 用当前页的 ID 查 OAP 默认存储阶段，查不到、读取失败或超过上限会分别显示。日志检索需全局 `logs:read`，关联还需全局 `traces:read`；日志检索权限不按数据源隔离。OAP 原生日志、Trace、指标与告警不受影响。
-
-Compose 将数据源配置写入持久卷中的 `/data/log-sources.json`，凭据只在服务端使用，不回显。单独运行 Horizon 若未设置 `HORIZON_LOG_SOURCES_FILE`，数据源管理页只读且检索页没有可选数据源。
-
-### 4.3 原生 Profiling
-
-```bash
-python3 tests/m0_profile.py
-```
-
-创建一分钟、最多采样两个慢请求的 Profiling 任务，按该次请求的 Trace ID 核验 `AuditServlet` 堆栈。
-
-### 4.4 容错验证
-
-以下验收会临时停止本地 OAP 并重建两个模拟服务，仅在专用合成环境运行，不要与其他验收并行执行。脚本重用现有 OAP 容器和本机模拟镜像，不拉取或构建：
-
-```bash
-python3 tests/m0_resilience.py
-```
-
-验证 OAP 断链时业务正常、恢复后新 Trace 可查，以及不加载 Agent 时业务不再返回 Trace ID。若进程被强制杀死，先按[恢复说明](#8-停止重启与升级)检查遗留锁，再按原部署方式启动。
-
-### 4.5 仪表板模板配置
-
-Horizon 的 layer / overview / alert / 3D 模板默认使用 `live` 模式：启动时把内置模板播种到 OAP 的 `ui_template` 存储，之后以 OAP 存储为准。在 **管理 → 仪表板模板**（英文 **Admin → Dashboard templates**）编辑并推送后，刷新页面与重启容器仍然保留。
-
-- 模板存储不可达（OAP 未就绪）时，配置界面按设计进入阻断态并显示连接横幅，不会用内置模板冒充已保存配置；OAP 恢复后自动可写。
-- 需要完全使用内置模板、不调用存储时，设置 `PDA_M0_TEMPLATES_MODE=readonly` 后重新执行原部署命令，离线方式仍带 `--images`。
-- 模板数据保存在 `pda-m0_observability` 卷（BanyanDB），随该卷备份与恢复。
-
-## 5. AI 助手配置（管理页）
-
-入口：Horizon → **管理 → AI 助手**（英文界面为 **Admin → AI assistant**）。页面需要 `ai-settings:read` 查看、`ai-settings:write` 修改；仅拥有其他管理权限不会自动获得这两项。
-
-- 提供方支持 `openai-compatible`（OpenAI、DeepSeek、本地模型或网关）、`bedrock` 和 `anthropic`。选择 `anthropic` 时基础地址可留空，留空即调用 Anthropic 官方端点；填写地址则表示自建网关。
-- 接口地址必须是无用户信息、查询参数和片段的 http(s) 完整端点，且必须已列入 `PDA_M0_AI_ALLOWED_BASE_URLS`；Bedrock 区域必须已列入 `PDA_M0_AI_ALLOWED_BEDROCK_REGIONS`。页面会直接列出已批准的地址；保存被拒时错误信息也会给出名单和下一步。名单为空（`none`）时可以查看页面但无法保存。
-- 填写的是 API 基础地址，例如 DeepSeek 为 `https://api.deepseek.com`；`https://platform.deepseek.com` 是控制台页面，不是模型端点。模型标识按供应商实际值填写（如 `deepseek-chat`）。
-- 本机演示栈默认放行 `https://api.deepseek.com`；名单只在该列表范围内生效，不会因页面填写而扩大。
-- 名单在启动时读取。修改后重新运行此前所选的部署命令，让 Compose 应用新的环境变量；单纯重启容器不会更新环境变量。
-- 保存立即生效，无需重启容器；设置写入 `pda-m0_horizon-data` 卷中的 `/data/ai-settings.json`（权限 `0600`）。
-- 密钥保存后不再回显；目标未变时留空表示沿用，勾选“保存时删除已存密钥”才会清除。
-- 设置文件损坏、权限过宽或字段不合法时 Horizon 拒绝启动，以免恢复旧密钥；此时不要删除卷，先从备份恢复合法文件，或确认放弃旧密钥后删除卷内 `/data/ai-settings.json` 再启动。
-
-真实模型供应商的出站连通性和回答质量未验证（`NOT_RUN`）；未获批准的地址由服务端拒绝，页面隐藏或禁用控件只是体验层。
-
-## 6. 证据接入服务使用
-
-### 6.1 令牌与角色
-
-令牌在 `.m0/ingest.env`（权限 `0600`），分两个角色：
-
-| 令牌 | 角色 | 允许操作 |
-| --- | --- | --- |
-| `PDA_INGEST_COLLECTOR_TOKEN` | collector | 上传证据包、上报批次 |
-| `PDA_INGEST_OPS_TOKEN` | ops | 查询事件、下载对象、查看审计与统计 |
-
-鉴权使用 `Authorization: Bearer <token>`；缺失或未知令牌返回 401 `UNAUTHENTICATED`，角色不符返回 403 `FORBIDDEN`。
-
-### 6.2 接口
-
-| 方法 | 路径 | 角色 | 说明 |
-| --- | --- | --- | --- |
-| POST | `/evidence/batches` | collector | 接收证据批次；超过 30 秒未完成返回 202 + RECEIVED |
-| GET | `/evidence` | ops | `view=EVENT`（默认）或 `view=DOWNLOAD_AUDIT`，支持游标分页 |
-| PUT | `/evidence/objects/{objectKey}` | collector | 上传证据包，`objectKey` 整体 RFC 3986 编码为单个路径段，需 `checksum` 查询参数 |
-| GET | `/evidence/objects/{objectKey}` | ops | 下载证据包并写入下载审计 |
-| GET | `/evidence/stats` | ops | 接收批次、接收事件、失败事件、拒收批次、清理对象五项累计计数 |
-
-错误响应统一为 `{"code": "...", "message": "中文说明", "details": {}}`。
-
-上报示例（从 `.m0/ingest.env` 取令牌，objectKey 整体编码为单个路径段）：
-
-```bash
-COLLECTOR=$(grep '^PDA_INGEST_COLLECTOR_TOKEN=' .m0/ingest.env | cut -d= -f2-)
-curl -s -X POST -H "Authorization: Bearer $COLLECTOR" -H 'Content-Type: application/json' \
-  -d '{"batchId":"<uuid>","instanceId":"local-1","exportId":"e1","lostCount":0,"events":[]}' \
-  http://127.0.0.1:18083/evidence/batches
-```
-
-### 6.3 行为约束
-
-- 单批次体积上限 5 MB，单对象上限 200 MB（`PDA_INGEST_MAX_BATCH_BYTES` / `PDA_INGEST_MAX_OBJECT_BYTES` 可调）。
-- 同 `batchId` 重发幂等，返回首次处理结果（默认等待 5 秒）。
-- 批次处理超过 30 秒返回 202 且批次保持 `RECEIVED`；`RECEIVED` 超过 5 分钟未完成由滞留扫描置 `REJECTED`。
-- 留存期默认 7 天：到期批次置 `EXPIRED`，删除不再被引用的证据包，并清理孤儿对象。
-- 对象上传校验 SHA-256 校验和，不一致返回 400 `CHECKSUM_MISMATCH`。
-- 证据事件引用的对象必须先上传，否则事件被拒收并计入统计。
-
-### 6.4 服务端可调参数
-
-均通过 `PDA_INGEST_*` 环境变量覆盖（见 [src/ingest-service/README.md](../src/ingest-service/README.md)），默认值为规格初值；令牌与数据库口令只从环境变量读取，不写日志、不落盘、不进代码。
-
-## 7. 可重复验收
-
-```bash
-python3 tests/m0_smoke.py
-```
-
-```bash
-python3 tests/m1_ingest_smoke.py
-```
-
-M0 冒烟验证非法输入、跨进程 `CROSS_PROCESS` 引用、JDBC 父子关系与占位符 SQL。证据接入冒烟覆盖健康检查、401/403、校验和校验、批次接收与幂等、EVENT 与 DOWNLOAD_AUDIT 查询、下载审计、统计与参数越界，令牌从 `.m0/ingest.env` 读取，不打印明文。
-
-Java 单元测试（33 个用例，H2 内存库，不依赖外部 PostgreSQL）：
-
-```bash
-docker run --rm -v "$PWD/src/ingest-service:/w" -w /w -v ingest-m2:/root/.m2 \
-  maven:3.9.12-eclipse-temurin-17 \
-  mvn --batch-mode --no-transfer-progress verify
-```
-
-## 8. 停止、重启与升级
-
-停止服务（保留所有数据卷）：
+停止服务但保留容器与卷：
 
 ```bash
 node deploy/local.mjs stop
 ```
 
-恢复运行：重新执行之前使用的启动命令；镜像归档方式仍带 `--images`，避免转走构建路径。若上次操作异常中断并提示有遗留锁，请确认没有其他启动、构建、停止或容错验收进程仍在运行，再用 `rmdir /tmp/pda-m0.deploy.lock` 清理空锁目录。
+### 3.6 安装后可选配置
 
-镜像归档方式升级：取得与新版部署目录对应的整套归档，放在新的目录中，不混用新旧归档。备份并停止原实例后，在**同一个工程目录**更新部署文件并保留 `.m0`，再执行 `node deploy/local.mjs --images <新版归档目录>`。
+- **接入日志**：在 **管理 → 日志源** 添加 Elasticsearch 地址、索引和只读账号；地址必须已列入 `HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS`。在 **运维 → 日志检索** 预填草稿，再到 **运维 → 日志规则** 保存、回测和发布。
+- **接入业务 Agent**：在 **管理 → 采集 → Agent 部署** 选择 VM 裸 JVM 或 Docker 首装，下载启动脚本或 Compose 覆盖片段，在目标机执行并核对新 Trace。已登记容器的换版还需要部署方启动宿主执行器并维护批准清单，Horizon 不通过 SSH 安装。
+- **本地定时任务样例**：按 [Java 定时任务样例](../examples/java-scheduled-job/README.md) 编译并运行，确认可生成正常、慢执行和失败日志，再按样例映射接入测试索引。
 
-升级 Horizon（源码方式）：
+### 制作同版离线归档
 
-1. 选定并验证新的 Horizon 提交。
-2. `PDA_HORIZON_REF=<提交> node deploy/horizon-source.mjs`。
-3. `node deploy/local.mjs`。
-
-升级证据接入服务（源码方式）：直接重新执行 `node deploy/local.mjs`，Compose 会重新构建 `pda-m1-ingest:local`。数据卷保留，令牌、AI 设置和管理员哈希不受升级影响。更换 Horizon 管理员时，在原部署命令前提供 `PDA_M0_ADMIN_PASSWORD`（必要时同时提供 `PDA_M0_ADMIN_USER`）。下面以源码启动为例，离线启动仍需带 `--images`：
+在与目标 Docker 同平台的构建机完成源码路径的构建和运行校验后，在同一部署提交目录执行：
 
 ```bash
-PDA_M0_ADMIN_PASSWORD='<新口令>' node deploy/local.mjs
+node deploy/package.mjs "$HOME/Downloads"
 ```
 
-## 9. 数据卷与备份
+脚本校验三份自有镜像的源码提交及三份第三方镜像的固定摘要，在 Downloads 下创建新目录，不覆盖已有包。每种平台分别构建、归档和验收。源码重建能核对源版本；不同时间重建的镜像 ID 不保证相同。需要完全相同的镜像字节时分发同一份离线归档。
 
-| 卷 | 内容 | 是否含敏感信息 |
-| --- | --- | --- |
-| `pda-m0_observability` | BanyanDB 观测数据 | 合成业务数据 |
-| `pda-m0_horizon-data` | AI 设置与 Elasticsearch 日志数据源配置 | 是，含凭据 |
-| `pda-m0_ingest-data` | 证据接入元数据 | 事件内容（合成样本） |
-| `pda-m0_ingest-objects` | 证据包对象 | 证据包内容 |
+## 4. 首次登录与本机配置
 
-以下辅助备份命令需要本机已有 `alpine` 镜像或可以在线获取。只在本地测试环境执行。
+访问 [Horizon](http://127.0.0.1:18081/login)。源码与离线归档的全新本机安装都会在启动前自动预置管理员 `admin`，初始口令为 `admin`，不用手动配置账号。正常重启和升级沿用已经保存的账号与口令哈希，不恢复初始口令。该默认账号只用于绑定 `127.0.0.1` 的本机演示环境，不得用于对外或共享环境；本机栈也未提供生产网络隔离、TLS 及正式租户配置。
 
-备份 AI 设置：
+可在执行所选启动命令前，以安全输入方式提供 `PDA_M0_ADMIN_PASSWORD`（至少 12 字符）；首次自定义用户名或显式改名时同时提供 `PDA_M0_ADMIN_USER`。只更换口令时保留现有用户名。不要将实际口令写进命令历史或配置模板。下面是 Bash 下在离线模式修改口令的例子：
 
 ```bash
-docker run --rm -v pda-m0_horizon-data:/data -v "$PWD/.m0/backup:/backup" alpine cp /data/ai-settings.json /backup/
+(
+  read -rs -p '新口令：' PDA_M0_ADMIN_PASSWORD
+  printf '\n'
+  export PDA_M0_ADMIN_PASSWORD
+  node deploy/local.mjs --images .
+)
 ```
 
-备份证据包：
+管理员哈希和本机名单保存在 `.m0/fusion/horizon.env`，接入令牌与接入数据库口令保存在 `.m0/fusion/ingest.env`（权限 `0600`）。两者都不要归档或提交。已有容器或保留卷时，启动文件缺失或缺少必填项会阻止启动，请恢复原文件。移动部署目录或复用没有归属标签的旧卷需要单独迁移；启动器不会接管它们，也不会生成新凭据连接已有的数据库卷。
 
-```bash
-docker run --rm -v pda-m0_ingest-objects:/data -v "$PWD/.m0/backup:/backup" alpine cp -r /data /backup/ingest-objects
-```
-
-AI 设置备份含明文密钥，须按凭据管理。丢失 `horizon-data` 后管理页从空配置开始，需重新填写密钥；丢失 `ingest-objects` 后对应事件仍可查但对象下载会失败，重新上传即可恢复引用。
-
-## 10. 日志与排障
-
-```bash
-docker compose --env-file .m0/ingest.env ps
-docker compose --env-file .m0/ingest.env logs --tail=200 horizon
-docker compose --env-file .m0/ingest.env logs --tail=200 oap
-docker compose --env-file .m0/ingest.env logs --tail=200 ingest
-```
-
-| 现象 | 处理 |
+| 可选环境变量 | 用途 |
 | --- | --- |
-| AI 管理页可打开但保存提示地址未获批准 | 错误信息会列出已批准的地址：改用其中之一，或把完整 API 端点（不是控制台页面）加入 `PDA_M0_AI_ALLOWED_BASE_URLS` 后重启 Horizon；Bedrock 同理检查区域名单 |
-| Horizon 启动失败并提示设置文件非法 | 不要删除卷，先从备份恢复合法文件；或确认放弃旧密钥后删除卷内 `/data/ai-settings.json` 再启动 |
-| 证据接入 401 | 检查 `.m0/ingest.env` 中令牌与请求头是否一致；容器重建不会更换已有令牌 |
-| 证据接入 `CHECKSUM_MISMATCH` | 重新计算文件 SHA-256，把十六进制值作为 `checksum` 查询参数 |
-| 查询 Trace 为空且 OAP 日志出现 `RESOURCE_EXHAUSTED: query memory pool exhausted` | 多套 Docker 栈并行导致的内存压力：停掉不用的栈或重启 `pda-m0-banyandb-1`（保留卷） |
-| 端口被占用 | 停止占用进程；本项目端口固定，不能通过变量改端口 |
-| 离线启动提示缺少镜像 | 检查归档覆盖七个镜像、与部署包同版本，且保留了要求的标签；按方式一补齐归档 |
-| 容器一直不健康 | 在线构建先确认镜像和依赖源可达；启动后用上面的日志命令定位未就绪服务 |
+| `HORIZON_LOG_SOURCES_ALLOWED_BASE_URLS` | Elasticsearch 基础地址名单，逗号分隔、精确匹配；默认空。显式设置空字符串可清空。 |
+| `HORIZON_LOG_RULE_ENGINE_ENABLED` | 设为 `1` 启用外部日志规则定时评估与通知；默认 `0`。 |
+| `HORIZON_LOG_RULE_CHANNELS`、`HORIZON_LOG_RULE_WEBHOOK_ALLOWED_HOSTS` | 默认无渠道。渠道每项包含 `id`、`url`，可选 `secretEnv`；主机名单逗号分隔。 |
+| `HORIZON_LOG_RULE_WEBHOOK_SECRET` | 仅在渠道的 `secretEnv` 选择此名称时用于签名。密钥只由部署环境提供，不写进渠道 JSON 或离线包。 |
+| `HORIZON_LOG_INCIDENT_CAPTURE_ENABLED` | 设为 `1` 启用故障前后日志摘要；默认 `0`。窗口与保留配置 `HORIZON_LOG_INCIDENT_CAPTURE_PRE_MINUTES`、`HORIZON_LOG_INCIDENT_CAPTURE_POST_MINUTES`、`HORIZON_LOG_INCIDENT_CAPTURE_RETENTION_DAYS` 默认分别为 5 分钟、10 分钟和 7 天。 |
+| `PDA_M0_AI_ALLOWED_BASE_URLS`、`PDA_M0_AI_ALLOWED_BEDROCK_REGIONS` | 经批准的模型基础地址、Bedrock 区域；默认空。 |
+| `PDA_HORIZON_BUSINESS_MAPPING` | 经审核的业务映射 JSON 数组，例如 `[{"service":"order-service","endpoint":"POST:/orders/audit","operation":"订单审核"}]`。按原服务与端点名称精确匹配。 |
+| `PDA_HORIZON_COLLECTION_POLICY_VERSION` | 当前采集策略版本标识；登记和查看状态不等于向 Agent 自动下发。 |
+| `HORIZON_TEMPLATES_MODE`、`PDA_M0_TEMPLATES_MODE` | 首选 `HORIZON_TEMPLATES_MODE`，仅未设置时才读取兼容名 `PDA_M0_TEMPLATES_MODE`；均未设置时默认 `live`，只使用 OAP 存储。显式 `readonly` 使用内置模板，不自动回退。 |
 
-## 11. 安全边界
+名单和业务映射修改后，要重新运行所选部署命令；只重启旧容器不能读取新的进程环境。ES/AI 凭据在 Horizon 界面保存，不写进部署包。旧 `.m0` 下的设置不自动迁移。
 
-- 所有宿主机端口只绑定 `127.0.0.1`；不要改绑到共享或生产网络。
-- OAP 查询端口没有登录校验；Horizon 是唯一带用户认证的入口，且默认禁用 MCP。
-- 证据接入使用 Bearer 令牌双角色鉴权；令牌自动生成并保存在 `.m0/ingest.env`（0600），按凭据管理，不要提交到仓库。
-- 模拟数据库和证据元数据库使用临时数据，仅用于本机验收，不要接入真实数据。
-- 管理页保存的模型地址受部署名单约束；不要用通配或短前缀放行整个域，按需列出完整端点。本机默认只放行 DeepSeek 官方 API 端点，可用 `PDA_M0_AI_ALLOWED_BASE_URLS=none` 清空。
-- JDBC 绑定参数不采集；原生 Profiling 可能附带请求参数，因此只允许使用合成请求。
+## 5. 发起诊断并核对证据
 
-## 12. 验证边界（NOT_RUN）
+### 原生 Trace
 
-以下事项未在本机验证，不要用本地合成结果代替验收：
+用模拟服务生成一条合成 Trace。实际部署改过端口时，相应替换以下 URL。
 
-- 整套离线镜像包在全新 Docker 环境的冷启动。
-- 真实苍穹 7.0 服务器部署、Agent 启动、类加载、RPC/JDBC 兼容性、业务延迟及回退。
-- 真实模型供应商的连通性、回答质量、计费与限流（只验证了配置与保存链路）。
-- 多实例部署与共享设置文件。
-- 生产 TLS、反向代理、带认证的真实 Elasticsearch 集群与网络安全策略。
-- 真实苍穹采集 Agent 上报证据；本地合成接入验证不能替代真实采集侧验收。
+```bash
+curl -fsS -o /dev/null -D - 'http://127.0.0.1:18080/orders/audit?delayMs=1237' | grep -i '^x-trace-id:'
+```
 
-本地已用合成链路验证（2026-11-25）：诊断服务 56 个单元测试通过；管理台 13 页无控制台错误；关系图、异步诊断任务、评测、审计、配额（含超额 429）与 RBAC（401/403、跨租户隔离）均在临时容器上跑通。这些结果不替代上述真实环境的 NOT_RUN 验收。
+打开 **Trace inspect → Trace ID**，按返回的 ID 找到外层请求、内部服务和 JDBC Span。在**该监控层的 Trace 页**展开原生 Trace，再打开 **诊断**查看针对该记录的规则推断或提交任务。Zipkin、OTLP 继续使用各自的原生页面，不自动使用原生 Trace 的诊断规则。`cold` 只查冷数据，不与默认阶段合并；切换后下一次查询才生效，诊断按原结果的阶段和时间范围回查。未启用相应冷存储的环境可能没有记录。
 
-## 13. 诊断服务（M2 关系图）
+### 原生日志与 Elasticsearch
 
-只读 OAP 的 Trace 关系图查询服务（`src/diagnosis-service`），无本地存储；默认未配置 `PDA_DIAG_TOKENS` 时为鉴权关闭的本机开发模式，配置后按 Bearer 令牌执行 RBAC：
+在监控层打开 **日志**，默认使用 OAP。需查 ES 时，先批准基础地址，使之从 Horizon 容器可达；有认证的地址必须使用可校验证书的 HTTPS，不允许重定向。在 **管理 → 日志数据源** 配置只读索引账户并测试，在同一日志页改选 Elasticsearch。不要使用旧 `/logs` 顶层地址；它不会重定向。
 
-| 接口 | 说明 |
-| --- | --- |
-| `GET /diagnosis/health` | 存活探针 |
-| `GET /diagnosis/traces/{traceId}/waterfall` | 代码瀑布树：节点类型（ENTRY/LOCAL/REMOTE/DATABASE/POOL_WAIT/LOCK_WAIT）、self time、关键路径标记、父子置信度 |
-| `GET /diagnosis/traces/{traceId}/sql?samples=5` | 按 `db.statement` 聚合 SQL 模板，含次数/总耗时/抽样 |
-| `GET /diagnosis/traces/{traceId}/summary` | 入口数、数据库 Span 数、推断挂载数、锁等待数、异步时段数 |
-| `GET /diagnosis/traces/{traceId}/locks` | 锁等待识别（T04）：同时具备锁信号与数据库会话证据才 `verified=true` |
-| `GET /diagnosis/traces/{traceId}/async` | 异步时段拆分（T05）：submit→enqueue、enqueue→dequeue、dequeue→end；仅出队证据才 `verified=true` |
-| `GET /diagnosis/traces/{traceId}/threads` | 线程关联（T15）：按“服务实例 + 线程标识”分组；Pod 重启复用线程 ID 不合并 |
+示例：`level:ERROR AND message:/timeout|reset/`。正则匹配 ES 索引词项，不表示任意子串检索；结果取决于字段映射和分词。一个查询只读一个数据源。Horizon 的层和服务筛选不会限制 ES 的索引范围，索引字段也不是租户隔离。查询需要全局 `logs:read` 和显式 `external-logs:read`；按 Trace ID 关联还需全局 `traces:read`。
 
-语义要点：OAP 不可用或无该 Trace 时返回 `traceMissing=true`，不虚构数据（T08）；同段内无显式父的 Span 按时间包含关系推断挂载（`confidence=inferred`），不虚构跨段父子（T06）；连接池等待（HikariCP 等组件）与 SQL 服务端执行分类区分（T03）；self time 按子节点区间并集扣减，关键路径沿每层时长最大子节点传递（T14）。
+在 **运维 → 日志规则** 创建草稿、回测，再由具有发布权限的操作员发布。**告警** 同页显示启用的数据源；只有外部事件可确认、静默。现场保留仅存日志摘要与样本指纹，不存正文，不自动启动 Profiling。Webhook 接收端以 `x-horizon-idempotency-key` 去重。
 
-## 14. 诊断服务 M3 能力
+### 任务、采集与审计
 
-在 M2 关系图之上叠加：
+从日志行或原生 Trace 发起任务，在 **运维 → 诊断任务** 查询结果、核对事件及 SQL 投影、反馈或确认诊断告警。纯日志任务不读 Trace；联合模式只以确切 Trace ID 关联。原生告警保持只读，不受诊断告警确认影响。**管理 → 采集**查看接入状态与人工登记灰度；**管理 → 诊断审计**查看授权范围内的记录。诊断治理需要精确动词授权；通配权限不代替这些动词。初始本机管理员已有对应角色。普通账号只能查看仍在其权限范围内的本人任务。
 
-| 接口 | 说明 | 验收项 |
-| --- | --- | --- |
-| `GET /diagnosis/traces/{traceId}/rule-report` | 确定性规则诊断：慢 SQL（critical）、慢 RPC、CPU self time、连接池等待占比、重复 SQL；不依赖模型可用性 | T09 |
-| `GET /diagnosis/evidence/{eventId}/check` | 证据校验：拒绝非法形态（>64 位/非十六进制）与不存在的事件 ID；命中返回 eventType/payloadRef/checksum | T10 |
-| `GET /diagnosis/tools` / `POST /diagnosis/tools/invoke` | 只读工具网关：白名单工具（evidence.check/list、trace.waterfall/sql），显式必填参数，证据文本不参与工具路由 | T11 |
-| `POST /diagnosis/analysis/runs` / `GET /diagnosis/analysis/runs` | 提交/列出异步诊断任务；状态 `QUEUED→RUNNING→SUCCEEDED/FAILED`，模型不可用时仍产出规则报告 | T09 |
-| `GET /diagnosis/analysis/runs/{jobId}` | 任务详情：规则结论、异步时段、锁等待、受限模型调查说明 | T09 |
-| `POST /diagnosis/analysis/runs/{jobId}/feedback` / `GET /diagnosis/analysis/feedback` | 人工反馈（`useful`/`not_useful` + 可选备注） | — |
-| `GET /diagnosis/alerts` / `POST /diagnosis/alerts/{alertId}/ack` | critical 结论自动登记告警，可确认 | — |
-| `GET /diagnosis/ingest/stats` / `GET /diagnosis/ingest/events?limit=50` | 证据接入计数与最近事件只读代理；令牌只在服务端使用，不返回浏览器 | — |
+报告区分观察事实、规则推断及证据缺口或冲突。慢 JDBC 说明这一段慢，不证明死锁、写失败或生产影响范围；只看到脱敏 SQL 投影也不能证明源端从未保存绑定参数。找不到事件、查询失败和证据不完整必须分别处理。只有经过审核的映射才能给出业务操作名。
 
-规则诊断的模型说明：本地验证以规则引擎为准（`modelAvailable=false`，`modelNote=规则诊断（模型未参与）`）；受限模型调查已实现（只送规则 ID/级别/标题与脱敏 SQL 模板，不送 finding 细节，运行创建时冻结 T17 路由），真实模型供应商链路未在本地验证（NOT_RUN）。异步任务、人工反馈与告警均按租户隔离，`admin` 可跨租户查看；跨租户访问按资源不存在处理。
+### Agent 部署
 
-## 15. 诊断服务 M4 治理能力
+在 **管理 → 采集 → Agent 部署** 选择接入方式。显式授予 `agent-delivery:read` 才可打开面板，提交容器换版还需 `agent-delivery:write`。首次接入的文件只在浏览器预览或下载，不包含密钥，不下载 Agent，也不执行命令。人工灰度登记记录与容器换版互不替代。
 
-| 接口 | 说明 | 验收项 |
-| --- | --- | --- |
-| `POST /diagnosis/gov/runs` / `GET .../runs` / `GET .../runs/{runId}` | 诊断运行：创建即冻结当前路由/模型/采集策略版本；运行中切换路由不改冻结快照，新运行采用新路由 | T17 |
-| `POST /diagnosis/gov/route` | 直接切换路由/模型（仅 `admin`；常规变更建议走配置审批） | T17 |
-| `POST /diagnosis/gov/rollouts` / `GET .../rollouts` / `GET .../rollouts/{rolloutId}` / `confirm/{agentId}` / `failure/{agentId}` | 灰度发布：逐 Agent 确认；健康检查连续失败 2 次自动回滚（`ROLLED_BACK` + 回滚原因 + 逐 Agent 状态） | T12 |
-| `GET /diagnosis/gov/build-info` | 构建 SHA 映射：CI 注入 `PDA_BUILD_SHA`/`PDA_BUILD_COMMIT` 后可对齐；未注入时明确标"未注入"不虚构 | T18 |
-| `GET /diagnosis/gov/sql-sanitize/{traceId}` | SQL 脱敏样本验证：对 Trace 中 `db.statement` 的字面量（字符串/数字）替换为 `?` 占位符；绑定参数在采集 Agent 侧本就不上报 | T16 |
-| `GET /diagnosis/gov/config` | 生效配置：路由、模型、采集策略、租户、环境、鉴权模式 |
-| `GET/POST /diagnosis/gov/keys` | 密钥引用：只登记引用名、供应方与环境变量名，返回“是否已注入”，不读取/回显明文 |
-| `GET/POST /diagnosis/gov/config-requests` / `POST .../{requestId}/approve\|reject` | 配置审批：`PENDING→APPROVED/REJECTED`；批准后仅影响后续新运行 |
-| `GET /diagnosis/gov/audit?limit=100` | 审计环形缓冲：主体、角色、租户、环境、路径、状态码、耗时（仅 admin） |
-| `GET /diagnosis/gov/quota` / `GET /diagnosis/gov/quota/all` | 本租户/全部租户每日运行与模型调用配额、熔断状态（全部租户仅 admin） |
-| `POST /diagnosis/eval/run` | 内置 5 个黄金样本回归规则引擎（慢 SQL、连接池等待、重复 SQL、异步排队、锁等待） | — |
+- **VM 首次接入（裸 JVM）**：在应用所在 VM 上使用事先校验且与 JDK、OAP 兼容的 Apache SkyWalking Java Agent，保留完整发行目录。下载 `start-with-skywalking.sh`。将 `SKYWALKING_AGENT_DIR` 设为 Agent 的绝对路径，将 `SW_AGENT_NAME` 设为服务名，将 `SW_AGENT_COLLECTOR_BACKEND_SERVICES` 设为 JVM 可达的 OAP gRPC 地址（`主机:端口`）。用现有 Java 参数执行 `sh ./start-with-skywalking.sh -jar /绝对路径/应用.jar`，有 JVM 选项时放在 `-jar` 之前；已有 Agent 参数时不要重复加载，脚本会拒绝 JVM 参数或常见 JVM 环境变量中已有的 `-javaagent:…skywalking-agent.jar`。由 systemd 等管理的应用应在原启停流程中更新参数，在维护窗口重启。
+- **Docker 首次接入**：在 Docker 宿主机上为每个容器准备独占的规范绝对目录；将已校验的完整发行物放入 `releases/<版本>/`，首次接入时创建指向 `releases/<版本>` 的相对链接 `current`。下载 `skywalking-agent.compose.yaml`，将 `app` 改为已有服务的 Compose 键。设置 `SKYWALKING_AGENT_MOUNT` 为独占目录、`SW_AGENT_NAME` 为服务名、`SW_AGENT_COLLECTOR_BACKEND_SERVICES` 为容器可达的 OAP gRPC 地址。该片段只读挂载整个目录，不为缺失路径创建目录，并会替换 `JAVA_TOOL_OPTIONS`。服务已有 `JAVA_TOOL_OPTIONS` 时不要直接套用；通过应用受保护的配置保留必要选项，不要把秘密迁到命令行，也不能重复加载 Agent。使用 `docker compose -f compose.yaml -f skywalking-agent.compose.yaml config --quiet` 校验，确认无误后在维护窗口用相同 `-f` 参数执行 `up -d <服务>`，启动或重建该服务。后续更新该服务仍应保留这个覆盖片段（或并入正式 Compose 配置）。
 
-T16 的采集侧（M1）已实现：probe-extension 的 SQL 事件只上报 `sqlTemplate`（占位符语句），不采集绑定参数；本接口提供语句文本字面量的二次脱敏验证。真实生产数据的敏感参数验证标 `NOT_RUN`。
+默认 OAP gRPC 接收端口为 `11800`，与查询端口不同。此部署只在 Compose 网络内提供 `oap:11800`，不会发布 gRPC 到宿主机；从 VM 或其他 Docker 网络接入时，使用部署方已批准、且从 JVM 所在网络可达的 OAP 接收地址，不默认开放端口。若 OAP 要求认证或 TLS，请通过已有的应用配置及密钥管理方式提供，不放进下载文件。首次启动或换版后，发出测试请求并在 Horizon 核对该服务的新 Trace；仅运行或通过容器健康检查不代表 JVM 加载和上报成功。
 
-## 16. 诊断管理台（调试与运维入口）
+**已登记宿主机容器换版**只处理单个本机宿主执行器的库存，不扫描其他宿主机，不走 SSH。先完成 Docker 初次接入，再由部署方在宿主机维护私有批准清单，登记完整容器 ID、独占挂载源和各批准版本的 SHA-256。运行 `node deploy/agent-delivery.mjs --help` 查看共享目录、签名密钥、发行目录和独占挂载的要求；密钥和清单不应进入 Agent 挂载或共享通信目录。用宿主机实际容器 ID 登记；重建服务导致容器 ID 改变后，需要重新登记。
 
-日常诊断以 Horizon 为主：Trace 详情里的 **Diagnosis** 面板已经覆盖规则判定、SQL 聚合、锁等待、异步与线程。管理台用于完整治理操作、批量查询和排障，浏览器打开 `http://127.0.0.1:18084/`；页面由诊断服务自带静态资源提供，不依赖外网或 CDN。
+换版时先选择库存中由执行器上报的宿主机名，再选择该机的容器及批准版本。若库存未上报主机名或容器启动时间，先更新 Horizon，再更新并重启宿主执行器后刷新；界面不会猜测宿主机或容器运行代际。核对确认框内的主机名、容器名称与完整 ID、当前版本和拟切换版本，在适合重启的窗口于 30 秒内确认；过期须重新核对。确认时再次读取库存；新签名请求必须绑定当时的容器启动时间，宿主执行前再检查。升级后可查看已有结果，但尚未执行且未绑定启动时间的旧请求不会切换版本，须重新人工确认。这不能替代维护窗口内避免同时手工变更 Docker。刷新只读库存；确认才提交请求，执行器收到后才切换链接并重启所选容器。失败或结果不明时先检查链接、容器及应用；不会自动回退或重试。需要回退时按执行器提示解除必要的隔离，再另行人工确认一个已有批准的旧版本。
 
-- 左侧 13 页：总览、故障、关系图、Agent、采集策略、数据接入、Provider/模型/路由、Prompt/工作流/工具、知识库/评测、告警、审计、系统管理、证据校验。
-- 顶栏“访问令牌”：启用鉴权时填写 Bearer 令牌，只存 `sessionStorage`，关闭标签页即清除；未启用鉴权可留空。
-- 页面只调用同源 `/diagnosis/**`，不直接访问 OAP 或证据接入；证据接入令牌只驻留服务端。
-- 常驻操作：故障页提交异步任务并查看规则结论/反馈；关系图页查询代码瀑布、SQL、锁等待、异步时段与线程；Agent 页创建灰度并逐 Agent 确认；路由页提交配置申请、批准/驳回与登记密钥引用；工具页调用只读工具；知识库页运行评测；告警页确认告警；审计与系统管理页查看审计、配额、配置与冻结运行。
+## 6. AI 助手与诊断模型
 
-## 17. 诊断服务配置变量
+普通助手保留原有的提供方设置，入口是 **管理 → AI 助手**。基础地址、区域须由部署方批准；保存后的密钥不回显。地址或模型目标变化后，应按新配置提供密钥。模型设置保存在 Horizon 的私有持久卷，离线包不包含它。
 
-| 变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `PDA_DIAG_OAP_URL` | `http://oap:12800` | OAP GraphQL 地址（compose 网络内） |
-| `PDA_DIAG_INGEST_URL` | `http://ingest:8080` | 证据接入服务地址 |
-| `PDA_DIAG_INGEST_OPS_TOKEN` | 无（compose 注入） | 证据接入查询令牌，由 `.m0/ingest.env` 注入，不打印、不返回页面 |
-| `PDA_DIAG_TOKENS` | 空 | 空表示本机开发模式（全部请求视为本机 admin），只应在端口仅绑定回环地址时使用；格式 `token:role:tenant:env`，逗号分隔，角色 `viewer`/`operator`/`admin`；非空但无法解析时启动失败，不静默降级 |
-| `PDA_DIAG_MODEL_URL` | 空 | 配置后启用受限模型调查；只发送规则结论与脱敏 SQL 模板，不发送原始证据包 |
-| `PDA_DIAG_MODEL_TOKEN` | 空 | 模型令牌，只从环境变量读取，不落盘、不回显 |
-| `PDA_DIAG_QUOTA_RUNS_PER_DAY` | `100` | 每租户每日诊断运行配额 |
-| `PDA_DIAG_QUOTA_MODEL_CALLS_PER_DAY` | `50` | 每租户每日模型调用配额 |
-| `PDA_BUILD_SHA` / `PDA_BUILD_COMMIT` | 空 | CI 构建信息；未注入时接口明确标“未注入”，不虚构 |
+诊断默认走本地规则。启用模型辅助时，先保存已获准的 HTTPS OpenAI 兼容配置，再提交诊断审批，由另一位授权用户批准。审批绑定已保存配置的代际，修改配置须重新审批。模型只收到说明和候选规则编号，不收到日志、Trace、SQL 原值，也不执行工具。未审批或模型不可用不阻断本地规则。普通助手与诊断模型的支持范围不同。
 
-模型连续失败 3 次进入 60 秒熔断，冷却后半开允许试探一次；配额与熔断按自然日、按租户独立计数。诊断运行配额用尽或分析队列已满时 `POST /diagnosis/analysis/runs` 返回 429；内存任务保留最近 500 个，超出淘汰最旧任务及其反馈。默认 compose 不设置 `PDA_DIAG_TOKENS` 与模型端点，保持本机开发模式；接入真实模型时同时配置令牌、模型地址与配额，且不要把模型令牌写进 compose 文件或仓库。
+## 7. 健康检查、停止和恢复
+
+```bash
+docker ps -a --filter label=com.docker.compose.project=pda-horizon-fusion --format '{{.Names}} {{.Status}}'
+```
+
+```bash
+curl -fsS http://127.0.0.1:18081/api/health
+```
+
+```bash
+curl -fsS http://127.0.0.1:12800/healthcheck
+```
+
+```bash
+curl -fsS http://127.0.0.1:18083/health
+```
+
+- **登录页提示 BFF 不可达**：先确认 `/api/health` 与网页使用同一入口。健康检查不通，先处理 Horizon 容器、端口冲突或预览代理；健康检查通过但登录返回 `401`，检查当前部署的账号，不要清空卷。开发预览端口不等于 Docker 的部署端口。
+- **仪表板空白或阻断**：OAP 查询健康不代表模板管理可达，检查 OAP 管理接口。`live` 不回退；无管理接口的旧 OAP 需要明确使用 `readonly`。
+- **ES 无结果**：用数据源管理页测试连通和索引权限，再用一个确定存在的索引词项排除时间字段、分词和正则差异。没有匹配不等于没有发生故障。
+- **归档校验失败**：重取同一份文件及校验和，核对平台和提交；不要修改清单来绕过校验。
+
+停止服务并保留容器和卷：
+
+```bash
+node deploy/local.mjs stop
+```
+
+再次执行原启动命令恢复。已发布的诊断任务、AI 设置、日志源和接入数据存储在 `pda-horizon-fusion` 项目的命名卷；模拟业务的 PostgreSQL 是临时数据，不作为备份对象。升级前在维护窗口停机、一致备份 `observability`、`horizon-data`、`ingest-data`、`ingest-objects` 四个卷和私有启动文件，并保留上一版已验证部署归档。不同版本的状态格式不保证向后兼容；降级应恢复上一版对应备份，不能用删卷代替回退。旧 `pda-m0` 和新版项目不是原地升级；不要把旧卷直接指向新服务。备份可能包含敏感信息，须加密并限制访问。
+
+真实苍穹 7.0、真实业务映射、真实模型出站、生产负载及旧卷迁移，应在获准环境按实际版本单独验收。合成链路、健康检查和单元测试不替代这些验收。
