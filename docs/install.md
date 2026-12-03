@@ -80,8 +80,21 @@ docker version --format '{{.Server.Os}}/{{.Server.Arch}}'
 ```
 
 2. 安装 Node.js 24.7 或更新的 24.x，并确认 `docker compose version` 可用。
-3. 检出部署仓的交付提交，确认工作区对以下路径没有未提交改动：`compose.yaml`、`docs/`、`install.sh`、`deploy/`、`src/ingest-service/`、`src/probe-extension/`、`tests/m0-fixture/`。脚本会在有改动时停止。
-4. 设置 Horizon 源码提交号。必须是完整的 40 位提交：
+3. 克隆部署仓并检出交付提交。确认工作区对以下路径没有未提交改动：`compose.yaml`、`docs/`、`install.sh`、`deploy/`、`src/ingest-service/`、`src/probe-extension/`、`tests/m0-fixture/`；脚本会在有改动时停止。
+
+```bash
+git clone https://github.com/quejianxin/pda-skywalking-ai.git pda-horizon-fusion
+```
+
+```bash
+cd pda-horizon-fusion
+```
+
+```bash
+git checkout --detach '<40 位部署提交>'
+```
+
+4. 设置 Horizon 源码提交号。必须是完整的 40 位提交；Horizon 仓库默认使用公开的 `skywalking-horizon-ui-pda`，也可以设置 `PDA_HORIZON_REPO` 或 `PDA_HORIZON_CHECKOUT` 覆盖：
 
 ```bash
 export PDA_HORIZON_REF='<40 位 Horizon 提交>'

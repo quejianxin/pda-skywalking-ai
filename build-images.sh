@@ -74,6 +74,10 @@ docker info >/dev/null 2>&1 || die "Docker 服务端不可用"
 docker compose version >/dev/null 2>&1 || die "未找到 docker compose 插件"
 [ -n "${PDA_HORIZON_REF:-}" ] || die "需要 PDA_HORIZON_REF（40 位 Horizon 提交号）"
 
+if [ -z "${PDA_HORIZON_REPO:-}" ] && [ -z "${PDA_HORIZON_CHECKOUT:-}" ]; then
+  export PDA_HORIZON_REPO="https://github.com/quejianxin/skywalking-horizon-ui-pda.git"
+fi
+
 mkdir -p "$output"
 
 printf '检查部署仓提交…\n'
