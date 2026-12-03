@@ -4,7 +4,13 @@ Horizon 是唯一的运维控制台。原有的指标、拓扑、日志、Trace�
 
 ## 本机部署
 
-需要本机 Docker、Docker Compose 和 Node.js 24.7 或更新的 24.x 版本。安装步骤见[安装手册](docs/install.md)，日常运维见[部署与运维手册](docs/m0-runbook.md)。
+需要本机 Docker、Docker Compose 和 Node.js 24.7 或更新的 24.x 版本。目标机为空时，安装 Docker 和 Node 后执行：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh | bash
+```
+
+完整安装步骤见[安装手册](docs/install.md)，日常运维见[部署与运维手册](docs/m0-runbook.md)。
 
 | 方式 | 操作 |
 | --- | --- |

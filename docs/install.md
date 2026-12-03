@@ -1,11 +1,68 @@
 # 安装手册：源码与镜像交付
 
-本手册说明两种安装方式：在有网络的构建机生成镜像安装包，或在目标机直接从 Git 源码构建。日常运维、日志规则、诊断和 Agent 接入见[部署与运维手册](m0-runbook.md)。
+本手册说明从零一键安装、镜像安装包交付和源码构建三种方式。日常运维、日志规则、诊断和 Agent 接入见[部署与运维手册](m0-runbook.md)。
+
+## 0. 从零一键安装
+
+目标机只有操作系统也可以。脚本不能替你安装系统级依赖，先完成：
+
+- Docker Desktop（macOS / Windows）或 Docker Engine 与 Compose 插件（Linux），确认 `docker info` 成功。
+- Node.js 24.7 或更新的 24.x，确认 `node --version`。
+- Git，脚本用它克隆仓库；没有 Git 时会在检查阶段停止。
+
+在任意空目录执行：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh | bash
+```
+
+脚本按顺序执行：
+
+1. 检查 Docker、Compose、Node 和 Git，读取 Docker 服务端平台。
+2. 把部署仓克隆到 `./pda-horizon-fusion`。
+3. 把 Horizon 源码克隆到 `./pda-horizon-fusion/.m0/horizon-bootstrap`。
+4. 解析两个仓库实际检出的提交号，确保构建内容与说明一致。
+5. 构建 Horizon、模拟业务和接入服务镜像，拉取固定摘要的 OAP、BanyanDB 和 PostgreSQL，启动八个服务。
+6. 轮询 `http://127.0.0.1:18081/api/health`；通过后输出登录地址和 `admin / admin`。
+
+预期最后输出：
+
+```text
+安装完成。
+Horizon：http://127.0.0.1:18081/login
+首次安装账号：admin / admin（仅本机演示；已有状态时沿用原账号）
+```
+
+生产环境应固定版本，不要跟随 `main` 漂移：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh \
+  | bash -s -- --ref '<40 位部署提交>' --horizon-ref '<40 位 Horizon 提交>' --dir "$HOME/horizon"
+```
+
+只想先看会执行什么，不下载、不构建、不启动：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh | bash -s -- --dry-run
+```
+
+也可以先下载再运行：
+
+```bash
+curl -fsSL -o install.sh https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh
+```
+
+```bash
+bash install.sh --dir "$HOME/horizon"
+```
+
+两个仓库默认是公开地址。如果改为私有仓库，用 `--repo` 和 `--horizon-repo` 指定地址，并先在目标机配置 Git 凭据；脚本不会把凭据写进文件或 URL。
 
 ## 1. 选择安装方式
 
 | 方式 | 适用场景 | 目标机需要 | 产物 |
 | --- | --- | --- | --- |
+| 从零安装 | 目标机只有 Docker 和 Node.js | Docker、Node.js 24.7+、Git、网络 | 自动克隆两个仓并构建启动 |
 | 镜像安装包 | 目标机不能访问 Git、npm、Maven 或镜像仓库 | Node.js 24.7+、Docker、Compose | `pda-horizon-fusion-<平台>.tar.gz` 和 `.sha256` |
 | Git 源码 | 构建机能访问两个 Git 仓库和依赖源 | Git、Node.js 24.7+、Docker、Compose、网络 | 由本机构建的镜像 |
 | 已有镜像 | 镜像已导入目标机，只想启动 | Node.js 24.7+、Docker、Compose | 直接运行 `install.sh --images <目录>` |
@@ -123,7 +180,9 @@ PDA_HORIZON_INGEST_PORT=18085 \
 
 实例名只能包含小写字母、数字和连字符，最多 20 字符。不同实例必须使用不同端口，不要共用 `.m0/fusion-<实例>` 状态目录。
 
-## 4. 源码一键安装
+## 4. 源码一键安装（已检出部署仓）
+
+如果还没有任何代码，用第 0 节的从零安装。本节适用于已经检出部署仓、只想重新构建或指定本地 Horizon 检出的情况。
 
 ### 4.1 准备部署仓
 

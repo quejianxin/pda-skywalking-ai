@@ -1,36 +1,51 @@
 #!/usr/bin/env bash
-# 一键安装 Horizon 融合栈：自动选择离线镜像或 Git 源码模式，启动后等待健康检查。
+# 从零安装 Horizon 融合栈：自动克隆 Git 仓库、构建镜像、启动并等待健康检查。
 set -euo pipefail
 
 if [ -z "${BASH_VERSION:-}" ]; then
-  printf "请使用 bash 运行：./%s\n" "$(basename "$0")" >&2
+  printf "请使用 bash 运行：bash %s\n" "$(basename "$0")" >&2
   exit 1
 fi
 
-ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+script_path="${BASH_SOURCE[0]:-}"
+if [ -n "$script_path" ] && [ -f "$script_path" ]; then
+  ROOT="$(cd -- "$(dirname -- "$script_path")" && pwd)"
+else
+  ROOT="$(pwd)"
+fi
 cd "$ROOT"
+
+DEFAULT_PROJECT_REPO="${PDA_PROJECT_REPO:-https://github.com/quejianxin/pda-skywalking-ai.git}"
+DEFAULT_PROJECT_REF="${PDA_PROJECT_REF:-main}"
+DEFAULT_HORIZON_REPO="${PDA_HORIZON_REPO:-https://github.com/quejianxin/skywalking-horizon-ui-pda.git}"
+DEFAULT_HORIZON_REF="${PDA_HORIZON_REF:-main}"
 
 usage() {
   cat <<'EOF'
 用法：
+  ./install.sh                          从零安装：克隆 Git 仓库、构建并启动
+  ./install.sh --source                 在当前部署仓中从 Git 源码构建并安装
   ./install.sh --images <目录>          使用已解压的离线镜像目录安装
-  ./install.sh --source                 使用 Git 源码构建并安装
-  ./install.sh                          自动识别当前目录的 images.json 或源码环境变量
 
-可选参数：
-  --instance <名称>   多套实例名（小写字母、数字、连字符，最多 20 字符）
-  --port <端口>       Horizon 本机端口，默认 18081
-  -h, --help          显示本帮助
+从零安装参数：
+  --repo <地址>          部署仓地址，默认 pda-skywalking-ai
+  --ref <分支/标签/提交> 部署仓版本，默认 main
+  --horizon-repo <地址>  Horizon 源码仓地址
+  --horizon-ref <版本>   Horizon 版本，默认 main
+  --dir <目录>           克隆目录，默认 ./pda-horizon-fusion
 
-源码模式需要：
-  PDA_HORIZON_REF                   Horizon 40 位提交号
-  PDA_HORIZON_REPO                  可访问的 Horizon Git 地址
-  或 PDA_HORIZON_CHECKOUT           已有的 Horizon Git 检出绝对路径
+通用参数：
+  --instance <名称>      多套实例名（小写字母、数字、连字符，最多 20 字符）
+  --port <端口>          Horizon 本机端口，默认 18081
+  --dry-run              只打印将执行的步骤，不下载、不构建、不启动
+  -h, --help             显示本帮助
 
-示例：
+从零安装示例：
+  curl -fsSL https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh | bash
+  ./install.sh --dir "$HOME/horizon" --ref main --horizon-ref main
+
+镜像安装示例：
   ./install.sh --images ./pda-horizon-fusion-arm64
-  PDA_HORIZON_REPO=https://github.com/you/skywalking-horizon-ui-pda.git \
-    PDA_HORIZON_REF=<40 位提交> ./install.sh --source
 EOF
 }
 
@@ -45,8 +60,14 @@ need_value() {
 
 mode=""
 images_dir=""
+project_repo="$DEFAULT_PROJECT_REPO"
+project_ref="$DEFAULT_PROJECT_REF"
+horizon_repo="$DEFAULT_HORIZON_REPO"
+horizon_ref="$DEFAULT_HORIZON_REF"
+target_dir=""
 instance="${PDA_HORIZON_INSTANCE:-}"
 port="${PDA_HORIZON_HORIZON_PORT:-18081}"
+dry_run=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -60,6 +81,31 @@ while [ "$#" -gt 0 ]; do
       mode="source"
       shift
       ;;
+    --repo)
+      need_value "$@"
+      project_repo="$2"
+      shift 2
+      ;;
+    --ref)
+      need_value "$@"
+      project_ref="$2"
+      shift 2
+      ;;
+    --horizon-repo)
+      need_value "$@"
+      horizon_repo="$2"
+      shift 2
+      ;;
+    --horizon-ref)
+      need_value "$@"
+      horizon_ref="$2"
+      shift 2
+      ;;
+    --dir)
+      need_value "$@"
+      target_dir="$2"
+      shift 2
+      ;;
     --instance)
       need_value "$@"
       instance="$2"
@@ -69,6 +115,10 @@ while [ "$#" -gt 0 ]; do
       need_value "$@"
       port="$2"
       shift 2
+      ;;
+    --dry-run)
+      dry_run=1
+      shift
       ;;
     -h|--help)
       usage
@@ -80,23 +130,25 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-if [ -z "$mode" ]; then
-  if [ -f "$ROOT/images.json" ]; then
-    mode="images"
-    images_dir="$ROOT"
-  elif [ -n "${PDA_HORIZON_REF:-}" ] && { [ -n "${PDA_HORIZON_REPO:-}" ] || [ -n "${PDA_HORIZON_CHECKOUT:-}" ]; }; then
-    mode="source"
-  else
-    usage >&2
-    die "无法判断安装方式：请指定 --images 或 --source"
-  fi
-fi
-
 if [ -n "$instance" ] && ! [[ "$instance" =~ ^[a-z0-9][a-z0-9-]{0,19}$ ]]; then
   die "实例名只能包含小写字母、数字和连字符，首字符不能为连字符，最多 20 字符"
 fi
 if ! [[ "$port" =~ ^[0-9]{1,5}$ ]] || [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
   die "端口必须是 1-65535 的整数"
+fi
+
+if [ -z "$mode" ]; then
+  if [ -f "$ROOT/images.json" ]; then
+    mode="images"
+    images_dir="$ROOT"
+  elif [ -f "$ROOT/deploy/local.mjs" ]; then
+    mode="source"
+  else
+    mode="bootstrap"
+  fi
+fi
+if [ "$mode" = "source" ] && [ ! -f "$ROOT/deploy/local.mjs" ]; then
+  mode="bootstrap"
 fi
 
 command -v node >/dev/null 2>&1 || die "未找到 node，请先安装 Node.js 24.7 或更新的 24.x"
@@ -109,6 +161,15 @@ docker info >/dev/null 2>&1 || die "Docker 服务端不可用"
 docker compose version >/dev/null 2>&1 || die "未找到 docker compose 插件"
 docker version --format '{{.Server.Os}}/{{.Server.Arch}}' >/dev/null 2>&1 || die "无法读取 Docker 服务端平台"
 
+if [ "$mode" = "images" ]; then
+  [ -d "$images_dir" ] || die "镜像目录不存在：$images_dir"
+  [ -f "$images_dir/images.json" ] || die "镜像目录缺少 images.json：$images_dir"
+  [ -f "$images_dir/images.tar" ] || die "镜像目录缺少 images.tar：$images_dir"
+fi
+if [ "$mode" = "bootstrap" ] || [ "$mode" = "source" ]; then
+  command -v git >/dev/null 2>&1 || die "源码安装需要 git，请先安装 Git"
+fi
+
 printf '安装方式：%s\n' "$mode"
 printf 'Docker 平台：%s\n' "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')"
 printf 'Horizon 端口：%s\n' "$port"
@@ -118,10 +179,66 @@ if [ -n "$instance" ]; then
 fi
 export PDA_HORIZON_HORIZON_PORT="$port"
 
+if [ "$dry_run" -eq 1 ]; then
+  if [ "$mode" = "images" ]; then
+    printf '将执行：node deploy/local.mjs --images %s\n' "$images_dir"
+  elif [ "$mode" = "source" ]; then
+    printf '将执行：node deploy/horizon-source.mjs，然后 node deploy/local.mjs\n'
+  else
+    printf '将克隆 %s（%s）到 %s\n' "$project_repo" "$project_ref" "${target_dir:-$PWD/pda-horizon-fusion}"
+    printf '将克隆 %s（%s）到 <部署目录>/.m0/horizon-bootstrap\n' "$horizon_repo" "$horizon_ref"
+    printf '将执行：bash <部署目录>/install.sh --source --port %s\n' "$port"
+  fi
+  exit 0
+fi
+
+if [ "$mode" = "bootstrap" ]; then
+  if [ -z "$target_dir" ]; then
+    target_dir="$PWD/pda-horizon-fusion"
+  fi
+  mkdir -p "$target_dir"
+  target_dir="$(cd -- "$target_dir" && pwd)"
+
+  clone_or_update() {
+    local directory="$1" repository="$2" reference="$3" label="$4"
+    if [ -e "$directory/.git" ]; then
+      [ -z "$(git -C "$directory" status --porcelain)" ] || die "$label 目录有未提交改动：$directory"
+      git -C "$directory" remote set-url origin "$repository"
+      git -C "$directory" fetch --depth 1 origin "$reference"
+      git -C "$directory" checkout --detach FETCH_HEAD
+    else
+      [ -z "$(ls -A "$directory" 2>/dev/null)" ] || die "$label 目录非空且不是 Git 检出：$directory"
+      git -C "$directory" init -q
+      git -C "$directory" remote add origin "$repository"
+      git -C "$directory" fetch --depth 1 origin "$reference"
+      git -C "$directory" checkout --detach FETCH_HEAD
+    fi
+  }
+
+  printf '\n[1/3] 克隆部署仓…\n'
+  clone_or_update "$target_dir" "$project_repo" "$project_ref" "部署仓"
+
+  horizon_dir="$target_dir/.m0/horizon-bootstrap"
+  mkdir -p "$horizon_dir"
+  printf '\n[2/3] 克隆 Horizon 源码…\n'
+  clone_or_update "$horizon_dir" "$horizon_repo" "$horizon_ref" "Horizon"
+
+  horizon_commit="$(git -C "$horizon_dir" rev-parse HEAD)"
+  export PDA_HORIZON_CHECKOUT="$horizon_dir"
+  export PDA_HORIZON_REF="$horizon_commit"
+  unset PDA_HORIZON_REPO
+
+  printf '\n[3/3] 开始构建并启动…\n'
+  printf '部署提交：%s\n' "$(git -C "$target_dir" rev-parse HEAD)"
+  printf 'Horizon 提交：%s\n' "$horizon_commit"
+  child_args=(--source --port "$port")
+  if [ -n "$instance" ]; then
+    child_args+=(--instance "$instance")
+  fi
+  exec bash "$target_dir/install.sh" "${child_args[@]}"
+fi
+
 if [ "$mode" = "images" ]; then
-  [ -d "$images_dir" ] || die "镜像目录不存在：$images_dir"
-  [ -f "$images_dir/images.json" ] || die "镜像目录缺少 images.json：$images_dir"
-  [ -f "$images_dir/images.tar" ] || die "镜像目录缺少 images.tar：$images_dir"
   printf '\n[1/2] 校验并导入离线镜像，然后启动服务…\n'
   node deploy/local.mjs --images "$images_dir"
 else
@@ -169,7 +286,7 @@ printf '\n安装完成。\n'
 printf 'Horizon：http://127.0.0.1:%s/login\n' "$port"
 printf '首次安装账号：admin / admin（仅本机演示；已有状态时沿用原账号）\n'
 if [ -n "$instance" ]; then
-  printf '停止服务：PDA_HORIZON_INSTANCE=%s node deploy/local.mjs stop\n' "$instance"
+  printf '停止服务：cd %s && PDA_HORIZON_INSTANCE=%s node deploy/local.mjs stop\n' "$ROOT" "$instance"
 else
-  printf '停止服务：node deploy/local.mjs stop\n'
+  printf '停止服务：cd %s && node deploy/local.mjs stop\n' "$ROOT"
 fi
