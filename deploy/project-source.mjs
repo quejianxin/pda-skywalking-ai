@@ -6,7 +6,9 @@ import { projectRoot } from './docker.mjs';
 import { requireRevision } from './release-images.mjs';
 
 export const RELEASE_FILES = [
-  'compose.yaml', 'docs/m0-runbook.md', 'deploy/archive-tags.mjs', 'deploy/docker.mjs', 'deploy/env-file.mjs',
+  'compose.yaml', 'docs/m0-runbook.md', 'docs/install.md', 'install.sh',
+  'examples/java-scheduled-job/README.md', 'examples/java-scheduled-job/ScheduledJobSample.java',
+  'deploy/archive-tags.mjs', 'deploy/docker.mjs', 'deploy/env-file.mjs',
   'deploy/horizon-users.mjs', 'deploy/ingest-env.mjs', 'deploy/local.mjs',
   'deploy/project-guard.mjs', 'deploy/project-source.mjs', 'deploy/release-images.mjs',
   'compose.agent-delivery.yaml', 'deploy/agent-delivery.mjs', 'deploy/agent-delivery-docker.mjs',

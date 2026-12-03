@@ -4,12 +4,13 @@ Horizon 是唯一的运维控制台。原有的指标、拓扑、日志、Trace�
 
 ## 本机部署
 
-需要本机 Docker、Docker Compose 和 Node.js 24.7 或更新的 24.x 版本。完整命令见[部署与运维手册](docs/m0-runbook.md)。
+需要本机 Docker、Docker Compose 和 Node.js 24.7 或更新的 24.x 版本。安装步骤见[安装手册](docs/install.md)，日常运维见[部署与运维手册](docs/m0-runbook.md)。
 
 | 方式 | 操作 |
 | --- | --- |
-| [离线归档](docs/m0-runbook.md#2-从离线归档部署) | 校验并解压部署包，在解压后的目录执行 `node deploy/local.mjs --images .`。启动器导入镜像，不拉取、不构建。 |
-| [Git 源码](docs/m0-runbook.md#3-从-git-构建并部署) | 检出部署仓和 Horizon fork 的配套提交，先运行 `node deploy/horizon-source.mjs` 构建 Horizon，再运行 `node deploy/local.mjs`；默认 live 模板、持久诊断目录和 `admin / admin`。 |
+| [离线归档](docs/m0-runbook.md#2-从离线归档部署) | 校验并解压部署包，在解压后的目录执行 `./install.sh --images .`。启动器导入镜像，不拉取、不构建。 |
+| [Git 源码](docs/m0-runbook.md#3-从-git-构建并部署) | 检出部署仓和 Horizon fork 的配套提交，运行 `./install.sh --source`；默认 live 模板、持久诊断目录和 `admin / admin`。 |
+| [一键安装](docs/install.md) | 镜像包解压后运行 `./install.sh --images .`；生产端用 `./build-images.sh --build` 生成带校验和的安装包。 |
 
 打开 [Horizon](http://127.0.0.1:18081)。**源码与离线归档的全新本机安装都自动预置管理员 `admin`，初始口令为 `admin`**；无需另建用户。正常重启沿用已保存的账号和口令哈希。宿主机端口只绑定 `127.0.0.1`。这是合成数据验收环境，不可作为共享或生产部署使用。归档不带模型配置、已配置的凭据、名单和运行数据。
 

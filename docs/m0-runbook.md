@@ -1,6 +1,6 @@
 # SkyWalking Horizon 融合版：本地部署与运维手册
 
-本手册适用于本机合成业务环境。两条部署路径使用同一份 Compose 和同一对部署仓、Horizon 源码版本。运维只登录 Horizon；无需独立配置台或诊断台。Compose 启动八个服务，使用六个镜像。Elasticsearch 和模型均为可选的外部依赖，不随栈启动。
+本手册适用于本机合成业务环境。只安装不运维时，优先阅读[安装手册](install.md)。两条部署路径使用同一份 Compose 和同一对部署仓、Horizon 源码版本。运维只登录 Horizon；无需独立配置台或诊断台。Compose 启动八个服务，使用六个镜像。Elasticsearch 和模型均为可选的外部依赖，不随栈启动。
 
 ## 1. 准备环境
 
@@ -43,10 +43,16 @@ tar -xzf pda-horizon-fusion-arm64.tar.gz -C horizon-install
 cd horizon-install/pda-horizon-fusion-arm64
 ```
 
-3. 运行启动器。它先核对 `images.json`、`compose.yaml`、Docker 平台与 `images.tar`，执行 `docker load`，再核对六个镜像的架构、内容指纹和自有镜像的提交标签。同一发布已完整导入并通过校验时直接复用；同名镜像内容冲突或只导入了部分镜像时停止，不覆盖现有标签。最后使用 `--no-build --pull never` 启动并等待健康检查。**不要另执行 `docker load`，也不要把外层 `.tar.gz` 直接交给 Docker。**
+3. 运行一键安装脚本。它先核对 `images.json`、`compose.yaml`、Docker 平台与 `images.tar`，执行 `docker load`，再核对六个镜像的架构、内容指纹和自有镜像的提交标签。同一发布已完整导入并通过校验时直接复用；同名镜像内容冲突或只导入了部分镜像时停止，不覆盖现有标签。最后使用 `--no-build --pull never` 启动并等待健康检查。**不要另执行 `docker load`，也不要把外层 `.tar.gz` 直接交给 Docker。**
 
 ```bash
-node deploy/local.mjs --images .
+./install.sh --images .
+```
+
+生产端从同一提交生成镜像包：
+
+```bash
+./build-images.sh --build --output "$HOME/Downloads"
 ```
 
 归档包含镜像、运行所需的 Compose、启动脚本、镜像清单和本手册。不包含模型设置或已批准的模型地址、管理员哈希、接入令牌、数据库口令、ES 账户、私有名单、现场数据或持久卷。Horizon 的可选出站功能默认不配置。
@@ -82,7 +88,17 @@ git checkout --detach "$PROJECT_REF"
 
 构建脚本只接受该提交的 Git 树。部署配置或构建源码有未提交改动时，`node deploy/local.mjs` 会拒绝构建，先提交或还原再继续。
 
-### 3.3 构建 Horizon 镜像
+### 3.3 一键构建并启动
+
+```bash
+./install.sh --source
+```
+
+脚本先检查部署仓提交，再运行 `node deploy/horizon-source.mjs` 构建 Horizon，随后运行 `node deploy/local.mjs` 构建其余镜像、启动八个服务并等待健康检查。成功时输出登录地址。只需要一条命令时，3.4 和 3.5 的分步说明可以跳过。
+
+### 3.4 分步构建（可选）
+
+先构建 Horizon 镜像：
 
 ```bash
 node deploy/horizon-source.mjs
@@ -97,7 +113,7 @@ export PDA_HORIZON_CHECKOUT='/绝对路径/skywalking-horizon-ui'
 
 此时仍必须设置 `PDA_HORIZON_REF`。`PDA_HORIZON_REPO` 与 `PDA_HORIZON_CHECKOUT` 只能二选一。
 
-### 3.4 构建并启动整套服务
+再构建并启动整套服务：
 
 ```bash
 node deploy/local.mjs
