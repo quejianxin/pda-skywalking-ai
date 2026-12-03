@@ -10,6 +10,19 @@ Horizon 是唯一的运维控制台。原有的指标、拓扑、日志、Trace�
 curl -fsSL https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh | bash
 ```
 
+也可以直接下载脚本再执行：
+
+| 脚本 | 用途 | 下载 |
+| --- | --- | --- |
+| `install.sh` | 从零安装，或解压镜像包后安装 | [GitHub](https://github.com/quejianxin/pda-skywalking-ai/blob/main/install.sh) · [raw](https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh) |
+| `build-images.sh` | 生产端构建并导出镜像安装包 | [GitHub](https://github.com/quejianxin/pda-skywalking-ai/blob/main/build-images.sh) · [raw](https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/build-images.sh) |
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh
+chmod +x install.sh
+./install.sh
+```
+
 完整安装步骤见[安装手册](docs/install.md)，日常运维见[部署与运维手册](docs/m0-runbook.md)。
 
 | 方式 | 操作 |

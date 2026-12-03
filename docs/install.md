@@ -49,12 +49,23 @@ curl -fsSL https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/i
 也可以先下载再运行：
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh
+curl -fsSLO https://raw.githubusercontent.com/quejianxin/pda-skywalking-ai/main/install.sh
 ```
 
 ```bash
-bash install.sh --dir "$HOME/horizon"
+chmod +x install.sh
 ```
+
+```bash
+./install.sh --dir "$HOME/horizon"
+```
+
+脚本也可以从 GitHub 页面直接下载：
+
+| 脚本 | 用途 | 地址 |
+| --- | --- | --- |
+| `install.sh` | 从零安装，或镜像包解压后安装 | <https://github.com/quejianxin/pda-skywalking-ai/blob/main/install.sh> |
+| `build-images.sh` | 生产端生成镜像安装包 | <https://github.com/quejianxin/pda-skywalking-ai/blob/main/build-images.sh> |
 
 两个仓库默认是公开地址。如果改为私有仓库，用 `--repo` 和 `--horizon-repo` 指定地址，并先在目标机配置 Git 凭据；脚本不会把凭据写进文件或 URL。
 
